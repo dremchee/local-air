@@ -172,6 +172,11 @@ impl App {
             Page::Offset(_) => self.editors.offset.tick(now) || moving,
             Page::Wifi(_) => self.connectivity.wifi.tick(now) || moving,
             Page::Update if self.maintenance.firmware.working() => true,
+            Page::Diagnostics(crate::about::Diagnostic::Processes)
+                if self.about.resources.loading_processes() =>
+            {
+                true
+            }
             _ => {
                 let max = if matches!(self.navigation.page, Page::History | Page::Forecast) {
                     self.horizontal_limit()

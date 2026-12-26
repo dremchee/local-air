@@ -21,7 +21,9 @@ fn open(locale: Locale) -> Result<Preview> {
     ui.app.input(Pointer::Move((120., 360.).into()));
     ui.app.input(Pointer::Up((120., 360.).into()));
     tap(&mut ui, 550., 350.);
-    tap(&mut ui, 550., 642.);
+    let (_, at) = air_display::nav::menu_tap(Page::Offset(View::Sensors)).unwrap();
+    tap(&mut ui, at.x, at.y);
+    tap(&mut ui, 360., 360.);
     if ui.app.navigation.page != Page::Offset(View::Reset) {
         return Err("sensor menu unreachable".into());
     }
@@ -113,7 +115,7 @@ mod tests {
             tap(&mut ui, 300., row);
             tap(&mut ui, 360., 660.);
             tap(&mut ui, 525., 660.); // A second release before the dialog frame.
-            let state = ui.reset_demo_at(now)?;
+            let state = ui.app.reset_demo_at(now)?;
             let report = state.reset.unwrap();
             let phase = if row == 160. {
                 report.tvoc.phase
@@ -128,7 +130,7 @@ mod tests {
             tap(&mut ui, 360., 660.);
             tap(&mut ui, 60., 60.);
             now += 350_000;
-            let still = ui.reset_demo_at(now)?;
+            let still = ui.app.reset_demo_at(now)?;
             assert_eq!(still.reset, Some(report));
             assert_eq!(still.sensors, warm.advance_to(now).sensors);
             assert_eq!(ui.app.navigation.page, Page::Offset(view));
@@ -164,7 +166,7 @@ mod tests {
         ] {
             step(&mut ui, 0, cmd)?;
         }
-        let before = ui.reset_demo_at(20_000)?;
+        let before = ui.app.reset_demo_at(20_000)?;
         assert_eq!(before.sensors.tvoc.remaining_ms, 14_380_000);
         assert_eq!(before.sensors.co2.status, Status::Collecting);
         let started = step(&mut ui, 20_000, "tap 525 660")?;
@@ -203,12 +205,15 @@ mod tests {
             assert_eq!(open.reset.unwrap().co2.phase, Phase::Confirm);
             let mut snapshot = serde_json::to_value(open)?;
             snapshot["simulated"] = simulated.into();
-            ui.update(&snapshot)?;
+            ui.app.observe(&snapshot)?;
             tap(&mut ui, 525., 570.);
             tap(&mut ui, 360., 660.);
             assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetCo2));
             assert!(!ui.app.maintenance.reset_pending);
-            assert_eq!(ui.reset_demo_at(0)?.reset.unwrap().co2.phase, Phase::Idle);
+            assert_eq!(
+                ui.app.reset_demo_at(0)?.reset.unwrap().co2.phase,
+                Phase::Idle
+            );
         }
         Ok(())
     }

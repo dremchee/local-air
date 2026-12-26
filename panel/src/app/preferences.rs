@@ -83,6 +83,9 @@ pub struct Preferences {
     /// restart shows the card the owner last picked.
     #[serde(default = "default_card")]
     pub card: usize,
+    /// Hidden home readings in KEYS order. Acquisition and history are independent.
+    #[serde(default)]
+    pub hidden_cards: [bool; crate::KEYS.len()],
     pub automatic: bool,
     pub manual: u16,
     // Keep a valid clock in the v1 field. Old collectors otherwise discard
@@ -140,6 +143,7 @@ impl Default for Preferences {
             wrap: false,
             effect: Effect::Slide,
             card: default_card(),
+            hidden_cards: [false; crate::KEYS.len()],
             automatic: true,
             manual: 20,
             saver: 1,
@@ -226,7 +230,10 @@ impl Preferences {
             correction: self.correction,
             offsets: self.offsets,
         };
-        display.valid() && self.clock.valid() && self.units.valid() && self.card < crate::KEYS.len()
+        display.valid()
+            && self.clock.valid()
+            && self.units.valid()
+            && self.hidden_cards.get(self.card) == Some(&false)
     }
     // Import only display keys when no private profile exists. Never rewrite setting.ini.
     pub fn from_vendor(ini: &str) -> Self {

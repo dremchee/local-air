@@ -34,7 +34,8 @@ pub fn sensor_reset(mut ui: Preview, dir: &Path) -> Result<()> {
     let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
-    open_tile(&mut ui, Page::Offset(View::Reset))?;
+    open_tile(&mut ui, Page::Offset(View::Sensors))?;
+    tap(&mut ui, 300, 360)?;
     for (name, y, view) in [
         ("ResetTvoc", 160, View::ResetTvoc),
         ("ResetCo2", 260, View::ResetCo2),

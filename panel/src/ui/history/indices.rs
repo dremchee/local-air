@@ -115,6 +115,7 @@ impl Egui {
         let locale = app.screen.prefs.locale;
         let (number, color) = index.display(value);
         let right = x + 635.;
+        let dy = app.screen.prefs.cards_shift();
         let label = locale.text(index.label());
         let font = FontId::proportional(air_ui::text::LABEL);
         let width = p
@@ -123,16 +124,22 @@ impl Egui {
             .x;
         let size = widgets::fit_font(p, label, 30., 115. - width);
         p.text(
-            pos2(right - width - 10., 293.),
+            pos2(right - width - 10., 293. + dy),
             Align2::RIGHT_CENTER,
             label,
             size,
             Color32::WHITE,
         );
-        p.text(pos2(right, 293.), Align2::RIGHT_CENTER, number, font, color);
+        p.text(
+            pos2(right, 293. + dy),
+            Align2::RIGHT_CENTER,
+            number,
+            font,
+            color,
+        );
         let mut arrow = p.clone();
         arrow.multiply_opacity(0.5);
-        self.image(&arrow, "enter", x + 645., 280.);
+        self.image(&arrow, "enter", x + 645., 280. + dy);
     }
 }
 

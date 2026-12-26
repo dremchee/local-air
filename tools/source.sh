@@ -27,7 +27,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     panel/assets/quick-wifi.svg panel/assets/quick-wifi-alert.svg panel/assets/quick-settings.svg \
     panel/assets/quick-brightness.svg panel/assets/quick-brightness-auto.svg \
     panel/assets/back.svg panel/assets/battery-frame.svg \
-    panel/assets/about.svg panel/assets/backlight_max.svg panel/assets/backlight_min.svg \
+    panel/assets/about.svg panel/assets/addons.svg panel/assets/backlight_max.svg panel/assets/backlight_min.svg \
     panel/assets/battery.svg panel/assets/battery_charging.svg panel/assets/button_history.svg \
     panel/assets/calibration.svg panel/assets/checked.svg panel/assets/confirm.svg \
     panel/assets/datetime.svg panel/assets/delete.svg panel/assets/dropdown.svg \

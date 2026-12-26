@@ -1,9 +1,8 @@
 use super::{
-    area, icon,
+    highlight, icon, label_area,
     text::{text, width},
     theme::{
-        BASE, CHEVRON, DIM, DIVIDER, FAINT, ITEM, LABEL, NAME, POPUP, RADIUS, RIGHT, STRONG, TEXT,
-        VALUE,
+        BASE, CHEVRON, DIM, DIVIDER, FAINT, ITEM, LABEL, POPUP, RADIUS, RIGHT, STRONG, TEXT, VALUE,
     },
 };
 use egui::{
@@ -15,10 +14,19 @@ use egui::{
 /// started again.
 pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -> Option<usize> {
     let from = VALUE - width(ui, current);
-    let response = area(ui, &format!("{id} menu"), from, RIGHT, baseline);
-    let color = if response.hovered() { STRONG } else { TEXT };
+    let response = label_area(ui, &format!("{id} menu"), from, RIGHT, baseline);
+    let lit = active(&response);
+    if lit {
+        highlight(ui, &response);
+    }
+    let color = if lit { STRONG } else { TEXT };
     text(ui, from, baseline, current, color);
-    icon::opens(ui, pos2(CHEVRON, baseline - BASE), NAME);
+    let arrow = if lit {
+        STRONG
+    } else {
+        TEXT.linear_multiply(0.5)
+    };
+    icon::opens(ui, pos2(CHEVRON, baseline - BASE), arrow);
     let item = |name, apart| Item {
         name,
         enabled: true,
@@ -30,6 +38,11 @@ pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -
         items.push(item(current, true));
     }
     list(&response, Some(current), &items).filter(|picked| *picked < options.len())
+}
+
+/// Keep the trigger lit while the pointer moves into its list.
+pub(super) fn active(response: &Response) -> bool {
+    response.hovered() || Popup::is_id_open(&response.ctx, Popup::default_response_id(response))
 }
 
 pub(super) struct Item<'a> {
@@ -70,6 +83,7 @@ pub(super) fn list(response: &Response, current: Option<&str>, items: &[Item]) -
                 let (rect, response) = ui.allocate_exact_size(vec2(wide, ITEM), Sense::click());
                 let lit = item.enabled && response.hovered();
                 if lit {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     ui.painter().rect_filled(rect, RADIUS - 1., FAINT);
                 }
                 let color = match current {

@@ -13,7 +13,7 @@ fn private_cloud_and_web_are_separate_and_preserve_scroll() {
     let mut n = App::co2();
     n.navigation.page = Page::Menu;
     n.navigation.scroll = MAX_SCROLL;
-    tap(&mut n, 150., 400.);
+    tap(&mut n, 150., 410.);
     assert_eq!(n.navigation.page, Page::Web);
     assert!(!n.screen.prefs.web_enabled);
     tap(&mut n, 600., 160.);
@@ -27,7 +27,7 @@ fn private_cloud_and_web_are_separate_and_preserve_scroll() {
     );
     assert!(!n.connectivity.mqtt.broker.load);
     assert!(!n.connectivity.mqtt.refresh);
-    tap(&mut n, 550., 400.);
+    tap(&mut n, 550., 410.);
     assert_eq!(n.navigation.page, Page::PrivateCloud);
     assert!(n.connectivity.mqtt.refresh);
     tap(&mut n, 250., 570.);
@@ -61,7 +61,7 @@ fn fixture(action: impl FnOnce(&mut App, &Path)) {
     nav.screen.prefs.locale = crate::locale::Locale::En;
     nav.navigation.page = Page::Menu;
     nav.navigation.scroll = MAX_SCROLL;
-    tap(&mut nav, 550., 400.);
+    tap(&mut nav, 550., 410.);
     assert_eq!(nav.navigation.page, Page::PrivateCloud);
     tap(&mut nav, 270., 470.);
     assert_eq!(nav.navigation.page, Page::Broker(View::Main));

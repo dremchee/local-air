@@ -123,6 +123,36 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
     assert!(ui.egui.sample_needs_frame(&ui.app));
 }
 #[test]
+fn all_clocks_share_the_demo_weather_and_clear_it_when_unavailable() {
+    let mut ui = Preview::new().unwrap();
+    let ready = crate::app::forecast::tests::state();
+    let mut offline = ready.clone();
+    offline["forecast"]["status"] = json!("offline");
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.app.screen.mode = screen::Mode::Saver;
+    for kind in 0..=2 {
+        ui.app.screen.prefs.saver = kind;
+        ui.app.observe(&ready).unwrap();
+        let weather = ui.egui.outside(&ui.app).unwrap();
+        assert_eq!(weather.temp, "-6°");
+        assert_eq!(weather.aqi, Some(43));
+        assert!(ui.app.outdoor_key().is_none());
+        ui.render(&mut frame).unwrap();
+        let header = frame[..175 * SIDE].to_vec();
+        ui.app.observe(&offline).unwrap();
+        assert!(ui.egui.outside(&ui.app).is_none());
+        ui.render(&mut frame).unwrap();
+        assert!(frame[..175 * SIDE] != header, "saver={kind}");
+    }
+    ui.app.observe(&ready).unwrap();
+    ui.app.screen.prefs.location = crate::location::Selection::from_key("America/New_York");
+    assert!(ui.egui.outside(&ui.app).is_none());
+    ui.app.screen.prefs.location = Default::default();
+    ui.app.sync_display_time(None);
+    assert!(ui.egui.outside(&ui.app).is_none());
+}
+
+#[test]
 fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_feed() {
     use crate::{datetime::Clock, location::Selection};
     const BASE: i64 = 1_797_411_600;

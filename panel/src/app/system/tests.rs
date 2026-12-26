@@ -48,12 +48,12 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
         nav.input(Pointer::button(x, y, false));
     };
     nav.navigation.page = Page::Menu;
-    nav.navigation.scroll = 300.;
-    tap(&mut nav, 190., 686.);
+    nav.navigation.scroll = crate::nav::MAX_SCROLL;
+    tap(&mut nav, 180., 650.);
     assert_eq!(nav.navigation.page, Page::About);
     tap(&mut nav, 55., 55.);
     assert_eq!(nav.navigation.page, Page::Menu);
-    tap(&mut nav, 490., 578.);
+    tap(&mut nav, 530., 530.);
     assert_eq!(nav.navigation.page, Page::Reset(View::Main));
     tap(&mut nav, 525., 660.);
     assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));

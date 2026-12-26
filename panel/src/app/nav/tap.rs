@@ -146,7 +146,6 @@ impl App {
             | Page::About
             | Page::Update
             | Page::PrivateCloud
-            | Page::Pm25
             | Page::Screen
             | Page::Navigation => self.navigation.go_back(Page::Menu),
             Page::Web => {
@@ -154,6 +153,9 @@ impl App {
                 self.navigation.go_back(Page::Menu);
             }
             Page::MqttInfo => self.navigation.step_back(Page::PrivateCloud),
+            Page::Pm25 => self
+                .navigation
+                .go_back(Page::Offset(crate::offset::View::Sensors)),
             Page::Pm25Interval | Page::Pm25Window => self.navigation.go_back(Page::Pm25),
             Page::Saver | Page::AutoOff => self.navigation.step_back(Page::Screen),
             Page::SaverTimer => self.navigation.step_back(Page::Saver),
@@ -164,11 +166,20 @@ impl App {
                     self.maintenance.firmware.cancel();
                 }
                 self.about.crosshair = None;
-                if view == Diagnostic::Overview {
-                    self.navigation.go_back(Page::About);
-                } else {
-                    self.navigation
-                        .step_back(Page::Diagnostics(Diagnostic::Overview));
+                match view {
+                    Diagnostic::Overview => self.navigation.go_back(Page::About),
+                    Diagnostic::Processes => {
+                        self.navigation.scroll = 0.;
+                        self.navigation
+                            .step_back(Page::Diagnostics(Diagnostic::System));
+                    }
+                    _ => {
+                        if view == Diagnostic::System {
+                            self.navigation.scroll = self.about.diagnostics_scroll;
+                        }
+                        self.navigation
+                            .step_back(Page::Diagnostics(Diagnostic::Overview));
+                    }
                 }
             }
             Page::Units(view) => self.units_back(view),
@@ -227,7 +238,7 @@ impl App {
                     .sensors
                     .indices
                     .and_then(|_| Index::for_card(self.navigation.selected))
-                    .filter(|_| hit(540., 273., 150., 40.))
+                    .filter(|_| hit(540., 273. + self.screen.prefs.cards_shift(), 150., 40.))
                 {
                     self.history.index = Some(index);
                     self.start_history(Window::Day);
@@ -247,14 +258,21 @@ impl App {
                     self.open_legend();
                     return true;
                 }
-                let Some((offset, _, _)) =
-                    CARDS.into_iter().find(|&(_, x, y)| hit(x, y, 315., 104.))
+                let selected = self.navigation.selected;
+                let Some((next, _, _)) = self
+                    .screen
+                    .prefs
+                    .small_cards(selected)
+                    .find(|&(_, x, y)| hit(x, y, 315., 104.))
                 else {
                     return false;
                 };
-                self.navigation.motion.select(offset);
-                self.navigation.selected = (self.navigation.selected + offset) % 5;
-                self.screen.prefs.card = self.navigation.selected;
+                let count = crate::KEYS.len();
+                self.navigation
+                    .motion
+                    .select((next + count - selected) % count);
+                self.navigation.selected = next;
+                self.screen.prefs.card = next;
             }
             Page::Quick if pressed(QUICK_WIFI, 0.) => self.open_wifi(),
             Page::Quick if pressed(QUICK_SETTINGS, 0.) => {
@@ -274,7 +292,6 @@ impl App {
                     return false;
                 }
                 let index = row * 2 + col;
-                // The add-on takes the free cell after the other tiles.
                 // The add-ons take the free cell after the other tiles.
                 let addons = (index == MENU_PAGES.len() && self.addons.listed().next().is_some())
                     .then_some(Page::Addons);

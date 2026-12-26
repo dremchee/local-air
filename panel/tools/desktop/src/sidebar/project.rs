@@ -2,8 +2,8 @@
 use super::{screens::wake, View};
 use crate::{
     kit::{
-        button, dropdown, folder, icon_button, tail, text, text_fit, text_right,
-        theme::{BASE, ERROR_TEXT, GAP, LABEL, LEFT, RIGHT, SUCCESS, TEXT, WARNING},
+        button, cross, dropdown, folder, icon_button, tail, text, text_fit, text_right,
+        theme::{BASE, DIM, ERROR_TEXT, GAP, LABEL, LEFT, RIGHT, SUCCESS, TEXT, WARNING},
         width, Column, Style,
     },
     monitor::Monitor,
@@ -18,6 +18,8 @@ use std::path::Path;
 pub enum Action {
     /// Choose another folder.
     Open,
+    /// Stop the local project and forget its folder.
+    Close,
     /// Build the project again.
     Rebuild,
     /// Show the folder in the Finder.
@@ -45,6 +47,7 @@ pub struct Info<'a> {
     pub failed: bool,
     /// What the monitor on USB says, while the display shows it.
     pub monitor: Option<&'a Monitor>,
+    pub waiting: bool,
 }
 
 /// A place of the add-on on the display.
@@ -78,12 +81,25 @@ fn opened(column: &mut Column, view: &mut View, info: Info, app: &App, path: &Pa
     };
     let at = column.row();
     let ui = &*column.ui;
-    if icon_button(ui, "folder", pos2(LEFT + 8., at - BASE), folder) {
+    if icon_button(ui, "folder", pos2(LEFT + 8., at - BASE), folder)
+        .on_hover_text("Show in Finder")
+        .clicked()
+    {
         view.action = Some(Action::Reveal);
     }
-    text_right(ui, RIGHT, at, state, ink);
+    let close = pos2(RIGHT - 8., at - BASE);
+    if info.packing {
+        cross(ui, close, DIM);
+    } else if icon_button(ui, "close project", close, cross)
+        .on_hover_text("Close project")
+        .clicked()
+    {
+        view.action = Some(Action::Close);
+    }
+    let status_right = RIGHT - 32.;
+    text_right(ui, status_right, at, state, ink);
     let from = LEFT + 28.;
-    let end = RIGHT - width(ui, state) - 12.;
+    let end = status_right - width(ui, state) - 12.;
     let name = path.file_name().unwrap_or(path.as_os_str());
     let after = text_fit(ui, from, at, &name.to_string_lossy(), TEXT, end - from) + 10.;
     // The folder around it, while there is room to tell something.

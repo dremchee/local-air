@@ -41,6 +41,16 @@ pub(super) fn screen_name(app: &App) -> String {
     if let Some(shown) = shown_screen(app) {
         return NAMES[shown].into();
     }
+    if let Page::Offset(view) = app.navigation.page {
+        use air_display::offset::View;
+        return match view {
+            View::Sensors => "Sensors",
+            View::Visible => "Home readings",
+            View::Main | View::Edit | View::Keyboard => "Offsets",
+            _ => "Sensor calibration",
+        }
+        .into();
+    }
     // `DateTime(Zone)` becomes `Date time`.
     let page = format!("{:?}", app.navigation.page);
     let mut name = String::new();

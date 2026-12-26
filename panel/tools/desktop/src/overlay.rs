@@ -80,6 +80,10 @@ impl Overlay {
         self.over
     }
 
+    pub fn pointing(&self) -> bool {
+        self.over && self.canvas.pointing
+    }
+
     pub fn pending(&self, now: Instant) -> bool {
         !self.places.is_empty() && self.canvas.pending(now)
     }
@@ -178,6 +182,9 @@ mod tests {
         overlay.draw(1., list);
         // It ends at 1064, 736 and is 86 high.
         let close = pos2(1044., 672.);
+        assert!(overlay.moved(close, CORNER));
+        overlay.draw(1., list);
+        assert!(overlay.pointing());
         assert_eq!(
             click(&mut overlay, close, list),
             Some((Topic::Build, Touched::Close))
@@ -190,6 +197,7 @@ mod tests {
         // The rest of it keeps clicks and time, the window next to it does not.
         assert_eq!(click(&mut overlay, pos2(900., 672.), list), None);
         assert!(overlay.held());
+        assert!(!overlay.pointing());
         assert!(!overlay.pressed(pos2(900., 640.), CORNER, true));
         assert!(!overlay.held());
     }

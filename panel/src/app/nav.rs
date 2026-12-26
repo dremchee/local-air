@@ -1,7 +1,4 @@
-use super::{
-    grid::{menu_tile, CARDS},
-    segments::Segments,
-};
+use super::{grid::menu_tile, segments::Segments};
 use crate::about::Diagnostic;
 use crate::input::geometry::{point, Area, Point};
 use crate::settings;
@@ -23,7 +20,7 @@ pub(crate) const BACK: Area = Area::new(0., 0., 120., 120.);
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
 pub const MENU_TOP: f32 = layout::HEADER;
-pub const ROWS: usize = 8;
+pub const ROWS: usize = MENU_PAGES.len().div_ceil(2);
 /// A button of the quick panel: the top left corner of its icon and the
 /// area that answers taps. Drawing and taps read the same constants.
 #[derive(Clone, Copy, Debug)]
@@ -52,7 +49,7 @@ pub const LIGHT_SHIFT: f32 = 6.;
 pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + layout::TILE_HEIGHT;
 pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
 /// Settings tiles in grid order, two per row.
-pub const MENU_PAGES: [Page; 15] = [
+pub const MENU_PAGES: [Page; 13] = [
     Page::Screen,
     Page::Navigation,
     Page::Language,
@@ -60,9 +57,7 @@ pub const MENU_PAGES: [Page; 15] = [
     Page::Location(crate::location::View::Main),
     Page::Units(crate::units::View::Main),
     Page::Units(crate::units::View::Standard),
-    Page::Pm25,
-    Page::Offset(crate::offset::View::Main),
-    Page::Offset(crate::offset::View::Reset),
+    Page::Offset(crate::offset::View::Sensors),
     Page::Web,
     Page::PrivateCloud,
     Page::Update,
@@ -423,11 +418,14 @@ impl App {
     }
 
     pub fn history_button_y(&self) -> f32 {
-        if self.sensors.indices.is_some() && Index::for_card(self.navigation.selected).is_some() {
-            143.
-        } else {
-            220.
-        }
+        self.screen.prefs.cards_shift()
+            + if self.sensors.indices.is_some()
+                && Index::for_card(self.navigation.selected).is_some()
+            {
+                143.
+            } else {
+                220.
+            }
     }
     pub(crate) fn month_legend(&self) -> bool {
         self.history.window == Window::Month
@@ -527,9 +525,8 @@ impl App {
         Some(match self.navigation.page {
             Page::TvocHelp => self.sensors.tvoc.max_scroll.get(),
             Page::Legend => self.navigation.legend_limit.get(),
-            // Nine rows: five sensors, the screen test, the debug log, its
-            // clear button and the stock return.
-            Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
+            Page::Diagnostics(Diagnostic::Overview) => 4. * settings::PITCH,
+            Page::Diagnostics(Diagnostic::Processes) => self.processes_limit(),
             Page::About => self.about.max_scroll.get(),
             // The screensaver of an add-on is one row more than fits.
             Page::Saver if self.addons.savers().next().is_some() => {
@@ -539,9 +536,18 @@ impl App {
             Page::AddonMenu if self.addons.open().scroll_limit() > 0. => {
                 self.addons.open().scroll_limit()
             }
-            Page::Menu => MAX_SCROLL,
+            Page::Menu => self.menu_limit(),
             _ => return None,
         })
+    }
+
+    pub(crate) fn menu_limit(&self) -> f32 {
+        // With an even number of built-in tiles, add-ons start a new row.
+        if MENU_PAGES.len().is_multiple_of(2) && self.addons.listed().next().is_some() {
+            MAX_SCROLL + ROW_HEIGHT
+        } else {
+            MAX_SCROLL
+        }
     }
 
     pub(crate) fn vertical_limit(&self) -> f32 {

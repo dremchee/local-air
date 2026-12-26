@@ -345,3 +345,91 @@ fn reset_information_has_no_command_or_settings_side_effects() {
         assert!(tap(&mut n, 60., 60.));
     }
 }
+
+#[test]
+fn sensors_opens_all_four_sections_and_returns_to_the_menu() {
+    let mut app = App::co2();
+    app.navigation.page = Page::Menu;
+    let group = Page::Offset(View::Sensors);
+    let (scroll, at) = crate::nav::menu_tap(group).unwrap();
+    app.navigation.scroll = scroll;
+    assert!(tap(&mut app, at.x, at.y));
+    for (row, page) in [
+        Page::Offset(View::Visible),
+        Page::Offset(View::Main),
+        Page::Offset(View::Reset),
+        Page::Pm25,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(app.navigation.page, group);
+        assert!(tap(&mut app, 330., settings::row(row).center().y));
+        assert_eq!(app.navigation.page, page);
+        assert!(tap(&mut app, 60., 60.));
+        assert_eq!(app.navigation.page, group);
+    }
+    assert!(tap(&mut app, 60., 60.));
+    assert_eq!(
+        (app.navigation.page, app.navigation.scroll),
+        (Page::Menu, scroll)
+    );
+}
+
+#[test]
+fn hidden_cards_keep_one_reading_and_follow_the_saved_selection() {
+    let mut app = App::co2();
+    app.navigation.page = Page::Offset(View::Visible);
+    let toggle = |app: &mut App, i| tap(app, 605., settings::row(i).center().y);
+    for i in [2, 0, 1, 3] {
+        assert!(toggle(&mut app, i));
+        assert!(app.screen.prefs.valid());
+        assert_eq!(app.screen.prefs.card, app.navigation.selected);
+        assert!(!app.screen.prefs.hidden_cards[app.navigation.selected]);
+    }
+    assert!(!toggle(&mut app, 4));
+    assert_eq!(app.navigation.selected, 4);
+    let encoded = serde_json::to_value(app.screen.prefs).unwrap();
+    let mut saved: crate::screen::Preferences = serde_json::from_value(encoded.clone()).unwrap();
+    assert_eq!(saved.hidden_cards, [true, true, true, true, false]);
+    saved.hidden_cards[4] = true;
+    assert!(!saved.valid());
+    let mut legacy = encoded;
+    legacy.as_object_mut().unwrap().remove("hidden_cards");
+    let old: crate::screen::Preferences = serde_json::from_value(legacy).unwrap();
+    assert_eq!(old.visible_count(), 5);
+    assert!(toggle(&mut app, 2));
+    app.navigation.page = Page::Sensors;
+    assert!(!tap(&mut app, 450., 550.));
+    assert!(tap(&mut app, 120., 550.));
+    assert_eq!(app.navigation.selected, 2);
+    assert_eq!(app.screen.prefs.card, 2);
+    let y = app.history_button_y();
+    assert!(tap(&mut app, 650., y + 40.));
+    assert_eq!(app.navigation.page, Page::History);
+}
+
+#[test]
+fn every_home_layout_opens_only_the_visible_readings() {
+    for bits in 1u32..32 {
+        for selected in 0..SENSORS.len() {
+            if bits & (1 << selected) == 0 {
+                continue;
+            }
+            let mut app = App::co2();
+            app.screen.prefs.hidden_cards = std::array::from_fn(|i| bits & (1 << i) == 0);
+            let mut seen = 1 << selected;
+            let prefs = app.screen.prefs;
+            for (slot, (i, x, y)) in prefs.small_cards(selected).enumerate() {
+                let cell = crate::app::grid::CARD_GRID.cell(slot);
+                assert_eq!((x, y), (cell.min.x, cell.min.y + prefs.cards_shift()));
+                app.navigation.selected = selected;
+                assert_eq!(seen & (1 << i), 0);
+                assert!(tap(&mut app, x + 150., y + 50.));
+                assert_eq!(app.navigation.selected, i);
+                seen |= 1 << i;
+            }
+            assert_eq!(seen, bits);
+        }
+    }
+}

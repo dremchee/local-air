@@ -6,6 +6,7 @@ pub(crate) mod installation;
 pub mod online;
 pub(crate) mod ota;
 pub mod package;
+pub mod resources;
 pub mod update;
 pub mod wifi;
 

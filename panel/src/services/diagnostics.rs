@@ -3,7 +3,7 @@ use crate::system::Supply;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-fn text(path: &str) -> String {
+pub(super) fn text(path: &str) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 

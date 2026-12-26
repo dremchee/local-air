@@ -12,7 +12,7 @@
 //! - `{ swipe = "left" | "right" | "up" | "down" }`
 //! - `{ drag = [x1, y1, x2, y2, ms] }`
 //! - `{ wait = seconds }`
-//! - `{ menu = "Pm25" }`: open a settings tile, named as in `MENU_PAGES`
+//! - `{ menu = "Screen" }`: open a settings tile, named as in `MENU_PAGES`
 //! - `{ clock = seconds }`: move the demo clock forward
 //! - `"outdoor"`: hand the demo forecast to the panel as a station feed, so
 //!   the screen savers show the weather and AQI as they do on a device
@@ -56,8 +56,7 @@ struct Run {
 }
 
 impl Run {
-    /// Demo forecasts stay off the savers, so leave the demo mode at the
-    /// same moment and replay the forecast as a station feed.
+    /// Exercise the station feed and its attribution at the same demo time.
     fn feed_outdoor(&mut self) -> Result<()> {
         if !self.outdoor {
             return Ok(());

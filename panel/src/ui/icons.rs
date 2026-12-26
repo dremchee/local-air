@@ -74,6 +74,7 @@ impl Icons {
         svg!("back");
         svg!("battery-frame");
         svg!("about");
+        svg!("addons");
         svg!("backlight_max");
         svg!("backlight_min");
         svg!("battery");
@@ -245,7 +246,7 @@ mod tests {
                 "enlarge_left" | "enlarge_mid" | "enlarge_right" => [92, 202],
                 "loading" => [100, 100],
                 "temperature" | "humidity" => [32, 32],
-                "web" | "navigation" => [56, 56],
+                "web" | "navigation" | "addons" => [56, 56],
                 n if n.starts_with("dialog-") => [88, 88],
                 _ => panic!("missing size check for {name}"),
             };

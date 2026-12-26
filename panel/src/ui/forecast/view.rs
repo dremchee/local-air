@@ -252,7 +252,7 @@ impl Egui {
     pub(in crate::ui) fn outside(&self, app: &App) -> Option<Outside> {
         let panel = &app.forecast;
         let prefs = &app.screen.prefs;
-        if !panel.live() {
+        if !app.has_summary() {
             return None;
         }
         let r = panel.home_report(&app.screen)?;

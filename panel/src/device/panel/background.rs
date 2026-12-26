@@ -63,6 +63,7 @@ impl Background {
             redraw |= app.broker_io(dir);
             self.channel.poll(dir, now);
             redraw |= app.poll_firmware(dir, now);
+            redraw |= app.poll_resources(now);
             redraw |= app.poll_installation(start.elapsed(), get);
             if let Some(system) = system {
                 redraw |= self.web.poll(app, dir, mqtt_status, get, |nav| {

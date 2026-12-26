@@ -35,7 +35,7 @@ impl Monitor {
     /// Why there is nothing to show.
     pub fn silence(&self) -> &'static str {
         match self.asked {
-            true => "No monitor answers",
+            true => "Searching for monitor…",
             false => "Connecting…",
         }
     }

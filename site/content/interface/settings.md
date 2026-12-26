@@ -10,7 +10,7 @@ Swipe left from the readings to open the quick-control page. Three large targets
 
 **Compared with the stock firmware**
 
-- The menu has 15 tiles grouped by purpose. The Qingping cloud items (Qingping+, Qingping IoT, Automation) are gone, because Local Air works without the cloud.
+- The menu groups settings by purpose. The Qingping cloud items (Qingping+, Qingping IoT, Automation) are gone, because Local Air works without the cloud.
 - Offsets keep fractions. The stock firmware drops the fractional part in some cases.
 - The PM2.5 fan can pause at night or run every 15, 30 or 60 minutes.
 
@@ -27,7 +27,7 @@ Tap the centre light control to reveal the brightness panel. You can switch betw
 
 ## Settings menu and presentation {#settings}
 
-Local Air reorganises the menu into 15 touchscreen tiles arranged in two columns. The order groups everyday configuration, measurement controls, connectivity and maintenance.
+Local Air arranges 13 built-in tiles in two columns. When an add-on has settings or screens, **Add-ons** appears next to **About**. The order groups everyday configuration, measurement controls, connectivity and maintenance.
 
 <div class="screens">
 
@@ -43,7 +43,7 @@ Local Air reorganises the menu into 15 touchscreen tiles arranged in two columns
 | --- | --- |
 | Display and navigation | Display, Navigation |
 | Language and local time | Language, Date and time, Location |
-| Sensor readings | Units, Standard, PM2.5 sensor, Offsets, Sensor calibration |
+| Sensor readings | Units, Standard, Sensors |
 | Connectivity | Web interface access, Private cloud (MQTT) |
 | Maintenance | System update, Reset settings, About |
 
@@ -57,9 +57,15 @@ Dialogs use consistent placement for actions. The main action is on the right, a
 
 If power fails after the monitor records your confirmation, Local Air completes the reset the next time it starts. Wait for initial setup to appear before reconnecting to Wi-Fi.
 
+### Choose the home readings
+
+Open **Settings → Sensors → Home screen** and switch off any readings you want to hide. Keep at least one visible. Tap a small card on the home screen to make it the main reading. The monitor remembers your choices. Hiding a card leaves measurement, history and screensavers unchanged.
+
+The same **Sensors** menu contains **Offsets**, **Sensor calibration** and **PM2.5 sensor**.
+
 ### Adjust a reading {#offsets}
 
-Open **Settings → Offsets → Temperature**. Choose **Subtract**, enter 0.5 °C and confirm with the check mark. If the sensor reads 22.2 °C, the card now shows 21.7 °C. This adjustment leaves the sensor calibration and earlier history intact.
+Open **Settings → Sensors → Offsets → Temperature**. Choose **Subtract**, enter 0.5 °C and confirm with the check mark. If the sensor reads 22.2 °C, the card now shows 21.7 °C. This adjustment leaves the sensor calibration and earlier history intact.
 
 <div class="screens">
 

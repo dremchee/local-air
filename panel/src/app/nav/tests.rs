@@ -721,6 +721,8 @@ fn every_back_button_slides_backwards() {
         Page::Weather(weather::View::Main),
         Page::Units(units::View::Main),
         Page::Units(units::View::Standard),
+        Page::Offset(offset::View::Sensors),
+        Page::Offset(offset::View::Visible),
         Page::Offset(offset::View::Main),
         Page::Offset(offset::View::Reset),
         Page::Location(location::View::Results),
@@ -776,7 +778,7 @@ fn every_back_button_slides_backwards() {
 fn the_large_card_is_kept_in_the_profile() {
     use crate::app::preferences::Preferences;
     let mut n = App::co2();
-    let (offset, x, y) = CARDS[0];
+    let (offset, x, y) = crate::app::grid::CARDS[0];
     drag(&mut n, (x + 100., y + 50.), (x + 100., y + 50.));
     assert_eq!(n.navigation.selected, (2 + offset) % 5);
     assert_eq!(n.screen.prefs.card, n.navigation.selected);

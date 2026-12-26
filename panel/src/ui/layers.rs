@@ -3,7 +3,7 @@
 use super::*;
 use crate::screen::Effect;
 use crate::{
-    nav::{GRID_HEIGHT, MAX_SCROLL, MENU_TOP},
+    nav::{MENU_HEIGHT, MENU_TOP},
     screen::Mode,
     system::Power,
 };
@@ -16,7 +16,7 @@ const HISTORY_HEADER: usize = 110;
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Kind {
     /// The menu grid in a language.
-    Menu(crate::locale::Locale),
+    Menu(crate::locale::Locale, bool),
     Cards(usize),
     History(history::Metric, history::Window, crate::locale::Locale),
     Dial,
@@ -326,7 +326,10 @@ impl Egui {
                     self.draw_segments(app, frame, segments::Segments::History, right);
                     return;
                 }
-                Kind::Menu(app.screen.prefs.locale)
+                Kind::Menu(
+                    app.screen.prefs.locale,
+                    app.addons.listed().next().is_some(),
+                )
             }
             Mode::Saver if app.screen.prefs.eyes || app.addon_saver_active() => {
                 frame.fill([0, 0, 0, 255]);
@@ -336,7 +339,7 @@ impl Egui {
             Mode::Saver => Kind::Flip,
         };
         let height = if matches!(kind, Kind::Menu(..)) {
-            GRID_HEIGHT as usize
+            (app.menu_limit() + MENU_HEIGHT - settings::GAP) as usize
         } else {
             SIDE
         };
@@ -603,7 +606,7 @@ impl Egui {
             let offset = app
                 .navigation
                 .motion
-                .visual(app.navigation.scroll.clamp(0., MAX_SCROLL))
+                .visual(app.navigation.scroll.clamp(0., app.menu_limit()))
                 .round()
                 - MENU_TOP;
             let from = offset.max(0.) as usize * SIDE;

@@ -38,30 +38,34 @@ fn remembered() -> Option<PathBuf> {
     Some(Path::new(&home).join("Library/Application Support/Local Air Preview/project"))
 }
 
-/// Keep the folder for the next run.
-pub fn remember(dir: &Path) {
-    let Some(file) = remembered() else {
-        return;
-    };
-    let saved = file
-        .parent()
-        .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| fs::write(&file, dir.as_os_str().as_encoded_bytes()));
-    if let Err(e) = saved {
-        air_journal::report!("add-on folder not remembered: {e}");
+/// An empty file records an explicit close, so even the sample add-on stays closed.
+pub fn remember(dir: Option<&Path>) -> Result<()> {
+    let file = remembered().ok_or("missing simulator settings folder")?;
+    save_choice(&file, dir)
+}
+
+fn save_choice(file: &Path, dir: Option<&Path>) -> Result<()> {
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let bytes = dir.map_or(&[][..], |p| p.as_os_str().as_encoded_bytes());
+    fs::write(file, bytes)?;
+    Ok(())
+}
+
+fn saved_choice(file: Option<&Path>, fallback: Option<PathBuf>) -> Option<PathBuf> {
+    match file.and_then(|path| fs::read_to_string(path).ok()) {
+        Some(path) if path.is_empty() => None,
+        Some(path) if Path::new(&path).is_dir() => Some(path.into()),
+        _ => fallback,
     }
 }
 
-/// What to open at the start: the path the user asks for now, else the last
-/// chosen folder while it exists, else the add-on of `make emulator`.
+/// A project requested explicitly on this launch takes precedence.
 pub fn at_start() -> Option<PathBuf> {
     let env = |name| std::env::var_os(name).map(PathBuf::from);
     env("LOCAL_AIR_ADDON")
-        .or_else(|| {
-            let saved = fs::read_to_string(remembered()?).ok()?;
-            Some(PathBuf::from(saved)).filter(|path| path.is_dir())
-        })
-        .or_else(|| env("LOCAL_AIR_DEFAULT_ADDON"))
+        .or_else(|| saved_choice(remembered().as_deref(), env("LOCAL_AIR_DEFAULT_ADDON")))
 }
 
 pub struct Project {
@@ -345,7 +349,24 @@ fn create(dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use air_display::Preview;
+    use air_display::nav::Page;
+
+    #[test]
+    fn closing_remembers_no_project_even_with_a_default() {
+        let dir = std::env::temp_dir().join(format!("preview-choice-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("choice");
+        let start = || saved_choice(Some(&file), Some("pulse".into()));
+        assert_eq!(start(), Some("pulse".into()));
+        save_choice(&file, Some(&dir)).unwrap();
+        assert_eq!(start().as_deref(), Some(dir.as_path()));
+        save_choice(&file, None).unwrap();
+        assert_eq!(start(), None);
+        save_choice(&file, Some(&dir)).unwrap();
+        assert_eq!(start().as_deref(), Some(dir.as_path()));
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     #[ignore = "builds a new project with cargo, which takes a minute"]
@@ -353,7 +374,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("local-air-project-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut project = Project::open(&dir).unwrap();
-        let mut ui = Preview::new().unwrap();
+        let mut demo = crate::Demo::usb().unwrap();
+        let ui = &mut demo.ui;
         let until = Instant::now() + Duration::from_secs(600);
         while ui.app.addons.open().manifest.is_none() {
             assert!(Instant::now() < until, "{:?}", ui.app.addons.open().error);
@@ -361,7 +383,14 @@ mod tests {
             assert!(ui.app.addons.open().error.as_deref() != Some("The build failed, see Logs"));
             std::thread::sleep(Duration::from_millis(50));
         }
-        drop(project);
+        demo.addon = Some(project);
+        demo.ui.app.navigation.page = Page::AddonMenu;
+        demo.close_project();
+        assert!(demo.addon.is_none());
+        assert!(demo.ui.app.addons.open().manifest.is_none());
+        assert_eq!(demo.ui.app.navigation.page, Page::Sensors);
+        assert!(dir.join("Cargo.toml").is_file());
+        assert!(dir.join("src/main.rs").is_file());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

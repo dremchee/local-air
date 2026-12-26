@@ -255,3 +255,152 @@ fn the_project_tab_does_not_fold_its_group_of_the_same_name() {
     assert!(panel.sidebar.view.tab == Tab::Project);
     assert!(panel.sidebar.view.folded.is_empty());
 }
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn demo_is_reachable_from_the_sensors_tab_while_searching() {
+    let mut panel = Panel::new();
+    let monitor = crate::monitor::Monitor::default();
+    let info = project::Info {
+        waiting: true,
+        monitor: Some(&monitor),
+        ..Default::default()
+    };
+    panel.draw_with(info);
+    panel.click_with(150., 696., info);
+    assert_eq!(
+        panel.sidebar.take_action(),
+        Some(project::Action::Disconnect)
+    );
+}
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn closing_a_folder_or_sample_is_separate_from_device_removal() {
+    let mut panel = Panel::new();
+    panel.sidebar.view.tab = Tab::Project;
+    for folder in [true, false] {
+        let info = project::Info { folder, ..opened() };
+        panel.draw_with(info);
+        panel
+            .sidebar
+            .canvas
+            .input(Event::PointerMoved(pos2(328., 124.)));
+        panel.draw_with(info);
+        assert!(panel.sidebar.canvas.pointing);
+        panel.click_with(328., 124., info);
+        assert_eq!(panel.sidebar.take_action(), Some(project::Action::Close));
+    }
+    let packing = project::Info {
+        packing: true,
+        ..opened()
+    };
+    panel.draw_with(packing);
+    panel.click_with(328., 124., packing);
+    assert!(!panel.sidebar.canvas.pointing);
+    assert_eq!(panel.sidebar.take_action(), None);
+    panel.draw();
+    panel.click(328., 124.);
+    assert_eq!(panel.sidebar.take_action(), None);
+}
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn hovering_a_choice_lights_only_its_rounded_hit_area() {
+    let mut panel = Panel::new();
+    panel.sidebar.view.tab = Tab::Network;
+    panel.draw();
+    let pixel =
+        |panel: &Panel, x: usize, y: usize| panel.sidebar.canvas.pixels[y * WIDTH as usize + x];
+    let plain = pixel(&panel, 315, 112);
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(285., 124.)));
+    panel.draw();
+    assert!(panel.sidebar.canvas.pointing);
+    assert_ne!(pixel(&panel, 315, 112), plain);
+    assert_eq!(pixel(&panel, 343, 108), plain);
+    assert_eq!(pixel(&panel, 24, 112), plain);
+    panel.sidebar.canvas.input(Event::PointerGone);
+    panel.draw();
+    // As in the window, let the pointer release request its final repaint.
+    if panel.sidebar.canvas.pending(std::time::Instant::now()) {
+        panel.draw();
+    }
+    assert_eq!(pixel(&panel, 315, 112), plain);
+    assert!(!panel.sidebar.canvas.pointing);
+}
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn an_open_choice_stays_lit_until_the_list_closes() {
+    let mut panel = Panel::new();
+    let trigger = |panel: &Panel| {
+        let row = 124 * WIDTH as usize;
+        panel.sidebar.canvas.pixels[row + 315..row + 344].to_vec()
+    };
+    let plain = trigger(&panel);
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(290., 124.)));
+    panel.draw();
+    let lit = trigger(&panel);
+    assert_ne!(lit, plain);
+    panel.click(290., 124.);
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(290., 194.)));
+    panel.draw();
+    assert_eq!(trigger(&panel), lit);
+    panel.click(290., 162.);
+    panel.draw();
+    assert_eq!(trigger(&panel), plain);
+}
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn a_group_heading_has_a_hand_and_no_hover_background() {
+    let mut panel = Panel::new();
+    panel.sidebar.view.tab = Tab::Network;
+    panel.draw();
+    let row = 80 * WIDTH as usize;
+    let label = row + 16..row + 300;
+    let plain = panel.sidebar.canvas.pixels[label.clone()].to_vec();
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(80., 80.)));
+    panel.draw();
+    assert!(panel.sidebar.canvas.pointing);
+    assert_eq!(panel.sidebar.canvas.pixels[label], plain);
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(55., 124.)));
+    panel.draw();
+    assert!(!panel.sidebar.canvas.pointing);
+}
+
+#[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
+fn navigation_tabs_keep_their_appearance_on_hover_and_move_the_line_on_click() {
+    let mut panel = Panel::new();
+    let end = (WIDTH * TABS) as usize;
+    let original = panel.sidebar.canvas.pixels[..end].to_vec();
+    for x in [45., 120., 195., 250., 310.] {
+        panel
+            .sidebar
+            .canvas
+            .input(Event::PointerMoved(pos2(x, 30.)));
+        panel.draw();
+        assert!(panel.sidebar.canvas.pointing, "x={x}");
+        assert!(panel.sidebar.canvas.pixels[..end] == original);
+    }
+    panel.click(195., 30.);
+    panel.draw();
+    assert!(panel.sidebar.view.tab == Tab::Device);
+    assert!(panel.sidebar.canvas.pixels[..end] != original);
+}

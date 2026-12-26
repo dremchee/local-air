@@ -158,9 +158,9 @@ name = "settings"
 steps = [
   { menu = "Language" }, { wait = 1 }, { snap = "languages" },
   { menu = "DateTime" }, { wait = 1 }, { snap = "datetime" },
-  { menu = "Pm25" }, { wait = 1 }, { snap = "pm25-night" },
+  { menu = "Offset(Sensors)" }, { wait = 1 }, { tap = [360, 460] }, { wait = 1 }, { snap = "pm25-night" },
   { tap = [360, 360] }, { wait = 1 }, { snap = "pm25-interval" },
-  { menu = "Offset" }, { wait = 1 }, { snap = "offsets" },
+  { menu = "Offset(Sensors)" }, { wait = 1 }, { tap = [360, 260] }, { wait = 1 }, { snap = "offsets" },
   { tap = [360, 560] }, { wait = 1 },
   # Subtract 0.5 °C on the number pad, then fold the pad away.
   { tap = [525, 160] }, { tap = [360, 260] }, { wait = 1 },
@@ -179,4 +179,13 @@ steps = [
   "home", { swipe = "left" }, { wait = 0.5 }, { tap = [164, 356] }, { wait = 1 },
   { tap = [180, 360] }, { wait = 1 }, { snap = "keyboard-ru" },
   { tap = [165, 666] }, { wait = 1 }, { snap = "keyboard-ru-en" },
+]
+
+[[scene]]
+name = "system-resources"
+steps = [
+  { menu = "About" }, { wait = 0.6 }, { tap = [360, 660] }, { wait = 0.6 },
+  { drag = [360, 660, 360, 196, 500] }, { wait = 1.5 },
+  { tap = [360, 360] }, { wait = 0.6 }, { snap = "diagnostics-system" },
+  { tap = [360, 660] }, { wait = 0.6 }, { snap = "diagnostics-processes" },
 ]

@@ -29,7 +29,9 @@ pub fn slider(
     let (start, length) = (LEFT + RADIUS, LENGTH - 2. * RADIUS);
     let touch = rail.expand2(vec2(RADIUS, 12.));
     let id = Id::new(("slider", place(ui, LEFT, y)));
-    let response = ui.interact(touch, id, Sense::click_and_drag());
+    let response = ui
+        .interact(touch, id, Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
     let mut shown = value;
     let mut moved = None;
     if response.is_pointer_button_down_on() || response.dragged_by(PointerButton::Primary) {

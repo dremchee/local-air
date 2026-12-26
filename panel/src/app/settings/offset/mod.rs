@@ -22,6 +22,8 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
+    Sensors,
+    Visible,
     #[default]
     Main,
     Edit,
@@ -359,16 +361,16 @@ impl Editor {
     }
 }
 
-/// What a tap on the offsets page or the reset page opens.
+/// Actions on sensor settings lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OffsetAction {
     Edit(usize),
-    Reset(View),
+    Open(Page),
+    Toggle(usize),
 }
 
 impl App {
-    /// The rows of the offsets page or the reset page. The page draws the
-    /// subscript of CO2 over its row.
+    /// Drawing and hit testing share the same rows, including disabled switches.
     pub(crate) fn offset_list(&self, view: View) -> Option<List<'static, OffsetAction>> {
         let prefs = &self.screen.prefs;
         let locale = prefs.locale;
@@ -376,6 +378,43 @@ impl App {
             Item::new(Line::Link { name, value }, action)
         };
         let items = match view {
+            View::Sensors => vec![
+                link(
+                    locale.text(Key::HomeSensors),
+                    format!("{} / {}", prefs.visible_count(), SENSORS.len()),
+                    OffsetAction::Open(Page::Offset(View::Visible)),
+                ),
+                link(
+                    locale.text(Key::Offsets),
+                    String::new(),
+                    OffsetAction::Open(Page::Offset(View::Main)),
+                ),
+                link(
+                    locale.text(Key::ResetSensors),
+                    String::new(),
+                    OffsetAction::Open(Page::Offset(View::Reset)),
+                ),
+                link(
+                    locale.text(Key::Pm25Sensor),
+                    String::new(),
+                    OffsetAction::Open(Page::Pm25),
+                ),
+            ],
+            View::Visible => SENSORS
+                .into_iter()
+                .enumerate()
+                .map(|(i, sensor)| {
+                    let on = !prefs.hidden_cards[i];
+                    Item::new(
+                        Line::Switch {
+                            name: locale.text(crate::sensor::name(sensor)),
+                            on,
+                            available: !on || prefs.visible_count() > 1,
+                        },
+                        OffsetAction::Toggle(i),
+                    )
+                })
+                .collect(),
             View::Main => crate::SENSORS
                 .map(crate::sensor::name)
                 .into_iter()
@@ -389,8 +428,16 @@ impl App {
                 })
                 .collect(),
             View::Reset => vec![
-                link("tVOC", String::new(), OffsetAction::Reset(View::ResetTvoc)),
-                link("CO", String::new(), OffsetAction::Reset(View::ResetCo2)),
+                link(
+                    "tVOC",
+                    String::new(),
+                    OffsetAction::Open(Page::Offset(View::ResetTvoc)),
+                ),
+                link(
+                    "CO",
+                    String::new(),
+                    OffsetAction::Open(Page::Offset(View::ResetCo2)),
+                ),
             ],
             _ => return None,
         };
@@ -425,7 +472,8 @@ impl App {
                 }
                 return true;
             }
-            View::Main | View::Reset => Page::Menu,
+            View::Sensors => Page::Menu,
+            View::Visible | View::Main | View::Reset => Page::Offset(View::Sensors),
             View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
             View::Edit => Page::Offset(View::Main),
         };
@@ -459,7 +507,7 @@ impl App {
         let now = self.navigation.motion.now;
         let units = prefs.units;
         match view {
-            View::Main | View::Reset => {
+            View::Sensors | View::Visible | View::Main | View::Reset => {
                 let action = self
                     .offset_list(view)
                     .and_then(|l| l.tap(start, end).copied());
@@ -469,7 +517,23 @@ impl App {
                         self.editors.offset = Editor::new(i, prefs.offsets.0[i], units);
                         self.navigation.page = Page::Offset(View::Edit);
                     }
-                    Some(OffsetAction::Reset(next)) => self.navigation.page = Page::Offset(next),
+                    Some(OffsetAction::Toggle(i)) => {
+                        let prefs = &mut self.screen.prefs;
+                        prefs.hidden_cards[i] = !prefs.hidden_cards[i];
+                        if prefs.hidden_cards[self.navigation.selected] {
+                            // The last visible switch is disabled in the shared list.
+                            self.navigation.selected = prefs
+                                .hidden_cards
+                                .iter()
+                                .position(|&hidden| !hidden)
+                                .unwrap();
+                        }
+                        prefs.card = self.navigation.selected;
+                        self.navigation
+                            .motion
+                            .switched(settings::row(i).center().y, !prefs.hidden_cards[i]);
+                    }
+                    Some(OffsetAction::Open(next)) => self.navigation.page = next,
                     None => return false,
                 }
             }

@@ -45,6 +45,8 @@ impl Egui {
             }
         }
         let title = match view {
+            View::Sensors => Key::Sensors,
+            View::Visible => Key::HomeSensors,
             View::Main => Key::Offsets,
             View::Reset => Key::ResetSensors,
             View::ResetCo2 => Key::ResetCo,
@@ -74,17 +76,20 @@ impl Egui {
             subscript(p, header.right() + 1., 60.)
         }
         match view {
-            View::Main | View::Reset => {
-                // CO2 is the third sensor on the offsets page and the second
-                // on the reset page.
-                let co2 = if view == View::Main { 2 } else { 1 };
+            View::Sensors | View::Visible | View::Main | View::Reset => {
+                let co2 = if view == View::Reset { 1 } else { 2 };
                 if let Some(list) = app.offset_list(view) {
                     let switch = |y, on| app.navigation.motion.switch(y, on);
                     list.paint_with(p, self.marks(), switch, |i, row| {
-                        if i == co2 {
+                        if view != View::Sensors && i == co2 {
                             subscript(p, row.left() + INSET + 42., row.center().y);
                         }
                     });
+                }
+                if view == View::Visible && prefs.visible_count() == 1 {
+                    typography::NOTE
+                        .layout(p, locale.text(Key::KeepOneSensor), 600., MUTED)
+                        .paint(p, pos2(60., 620.));
                 }
                 if view == View::Reset {
                     typography::NOTE

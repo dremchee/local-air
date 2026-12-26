@@ -65,7 +65,7 @@ fn monitor(column: &mut Column, info: Info) -> Option<Action> {
             action = Some(Action::Remove(i));
         }
     }
-    if column.button("Disconnect", Style::Secondary) {
+    if !info.waiting && column.button("Disconnect", Style::Secondary) {
         action = Some(Action::Disconnect);
     }
     action

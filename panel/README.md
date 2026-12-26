@@ -25,13 +25,15 @@ The [Makefile](../Makefile) commands are available from the `Qingping CGS1` dire
 | `make web-lint` | Vue and TypeScript checks with Oxlint |
 | `make web-check` | Formatting, linting, and type checks without changes |
 
+A translucent ring follows a press or drag on the simulated touchscreen and fades on release. It is drawn over the desktop window only. The sidebar, device framebuffer and saved tour images stay unchanged.
+
 Run `sh panel/scripts/preview-mac.sh --usb --month` to open the monthly CO₂ chart directly. The [USB preview](tools/desktop/src/usb.rs) reads `GET /v1/state` every two seconds through `adb -d shell` from address `127.0.0.1:18787` inside the CGS1. When a chart opens, the [history loader](src/app/history_loader.rs) requests the needed period through `GET /v1/history/display/24h` or `GET /v1/history/display/30d`. When the time crosses a quarter-hour mark, the open chart refreshes. Requests run in the background, and the data stays in the Mac's RAM.
 
 If the connected station supplies daily extrema without `band_counts` or `daily_averages`, the preview reads a bounded copy of the history database into RAM over USB. It uses the station's display query with the original calendar and corrections. Locally calculated counts and averages are shown only when the resulting ranges and dates match the device reply. If the copy is unavailable, the chart still shows the extrema. To verify with a CGS1 containing CO₂ history, run `cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact usb::tests::usb_month_has_display_counts` from `panel`.
 
-The window can be opened before the device is connected. The connection status is shown in the title bar. When USB is disconnected, the [code shared with the panel](src/app/live.rs) hides stale values no later than six seconds after the measurement. After reconnecting, readings resume automatically. To stop polling, close the window.
+The window can be opened before the device is connected. The preview shows a connection screen when a USB request fails and keeps polling in the background. If the monitor answers but the readings are unavailable, the preview waits for data. The previous page returns automatically when readings resume. Choose **Back to demo** in the sidebar or close the window to stop polling.
 
-The preview uses the default local settings. Current readings are taken before user offsets, and history applies the offsets in effect at the time of measurement. Battery level, forecast, network profiles, and MQTT are not copied from the device. Actions in the window do not change the device. Settings are also isolated in the [web preview](examples/web_preview.rs). For development, run `make web-dev` alongside it and open [Vite](http://127.0.0.1:5173/overview). Before the first panel build, run `npm ci` from `panel`.
+In the desktop app, Monitor mode also reads the display profile and battery status. Changes made in the preview are local to the session. Actions in the window do not change the device. Settings are also isolated in the [web preview](examples/web_preview.rs). For development, run `make web-dev` alongside it and open [Vite](http://127.0.0.1:5173/overview). Before the first panel build, run `npm ci` from `panel`.
 
 ### Demo data without USB
 
@@ -112,9 +114,15 @@ Power, history period, offset sign, and offset type use a shared 660 × 80 pill 
 
 Use `--screen-preview` (power), `--system-preview` (offsets), and `--history-preview` (both periods for five sensors and, when available, two indices) for local checks. The `cargo test --locked --offline ui::segments` command checks colors in motion, rotation, touch zones, and label widths in nine languages.
 
+### Home readings
+
+**Settings → Sensors → Home screen** controls which cards appear on the readings page. The panel saves the hidden cards in `display.json` in the same order as `KEYS`. Profiles without this field show all five cards. At least one stays visible. Hiding a card has no effect on acquisition, history or screensavers.
+
+Small cards fill two columns from left to right. A single card in the last row stays in the left column. Run `cargo test --locked --offline -p air-display --lib every_home_layout` to check placement and touch selection for all 31 combinations of visible sensors.
+
 ### TVOC warm-up in settings
 
-The "Settings → Sensor calibration → tVOC" section shows the [progress of the current warm-up](src/ui/tvoc/startup.rs). The bar accounts for time already elapsed, even if you open the page after the start. With zero time remaining and the `initializing` status, the panel waits for the baseline to be confirmed. You can leave the page and come back. Opening the page does not trigger a reset or change the calibration.
+The "Settings → Sensors → Sensor calibration → tVOC" section shows the [progress of the current warm-up](src/ui/tvoc/startup.rs). The bar accounts for time already elapsed, even if you open the page after the start. With zero time remaining and the `initializing` status, the panel waits for the baseline to be confirmed. You can leave the page and come back. Opening the page does not trigger a reset or change the calibration.
 
 The [collector](../station/docs/STATION.md) passes the duration and the remaining time in milliseconds. For older builds without `startup_ms`, the panel uses 12 minutes for preparation and 4 hours for full initialization. After warm-up, the page returns to the procedure description with the reset button disabled.
 
@@ -146,7 +154,7 @@ The [generator](../tools/display/src/gallery.rs) receives JSON from `air-service
 
 The [reset_session example](examples/reset_session.rs) connects egui to the [controlled simulation](../station/docs/SIMULATION.md#manual-choice-in-the-dialog). Building on a Mac requires the same private resources as the other previews. The `reset-sim` feature is disabled by default. The panel on the device does not send reset commands.
 
-The example goes from the home page through the quick menu to "Settings → Sensor calibration". Each input line updates the state and saves the next 720 × 720 PNG to the specified folder. `tap X Y` taps a point on the display, and `wait MS` advances the virtual clock by the given number of milliseconds. While there is no input, time in the example stands still. The output contains graphics from the private copy.
+The example goes from the home page through the quick menu to "Settings → Sensors → Sensor calibration". Each input line updates the state and saves the next 720 × 720 PNG to the specified folder. `tap X Y` taps a point on the display, and `wait MS` advances the virtual clock by the given number of milliseconds. While there is no input, time in the example stands still. The output contains graphics from the private copy.
 
 From the `panel` directory, you can check cancellation, then start the CO₂ simulation and wait for the first new sample.
 
@@ -186,7 +194,7 @@ When the quarter hour or local date changes, the panel waits for the gesture and
 
 The panel requests [series](src/ui/history/mod.rs) with [offsets as of the time of measurement](../station/docs/STATION.md#corrections-at-measurement-time). For the old service and the simulator, `/v1/history/24h` and `/v1/history/30d` remain. In this mode, the current offset is applied to the raw series. Updates happen on opening, on tab switch, and when the next quarter hour starts. Gaps are not filled. For PM2.5, only intervals with valid measurements after the sensor was turned on are shown. During TVOC warm-up, previously recorded measurements are available.
 
-[Navigation](src/app/nav.rs) supports card selection and swiping left to quick settings. When you tap a small card, the [readings](src/ui/cards.rs) swap in place over 240 ms: the old values fade out while rising 12 pixels on the large card and 6 on the small ones, then the new ones rise into place, and the quality bars smoothly change color. The selected large card is saved in the profile, so after a restart the cards are in the same order. A settings reset returns CO₂. The gear opens the [15 menu items](src/ui/menu.rs). They are grouped by purpose: display and navigation, language, time and location, measurements and sensors, connections, then update, reset, and device information. Scrollable lists and charts coast after a swipe and spring back at the edges. A tap stops the motion. The "Show battery percentage" toggle is under "Display". "Navigation" lets you choose the [effect](src/ui/effect.rs) for page transitions and swipes: slide, cover, or parallax. With cover and parallax, the right page always lies on top: going forward it slides over, going back it slides away, revealing the page below. The page below darkens to half brightness. With cover, it also shrinks to 90%, and with parallax, it shifts by a third of the travel. Without wraparound swipe, only the background is visible past the last display. Wraparound swipe is also enabled there: past the last main display, the display from the other end slides in following your finger. The default is slide without wraparound swipe. The display, navigation, offsets, standard, units, battery percentage, date and time, and language settings work. "About device" shows the app version, model, display parameters, processor, kernel version, sensor model and manufacturer. [Reset settings](src/app/reset.rs) restores the defaults, forgets all Wi-Fi networks, clears the MQTT and web credentials, disables web access and reopens setup. Measurement history and sensor calibration are preserved. Sensor reset is informational for now. PM2.5 control depends on the version of the running service. All 15 tiles have a working transition in the new build. Actual control of sensors and networks is limited by the service's capabilities.
+[Navigation](src/app/nav.rs) supports card selection and swiping left to quick settings. When you tap a small card, the [readings](src/ui/cards.rs) swap in place over 240 ms: the old values fade out while rising 12 pixels on the large card and 6 on the small ones, then the new ones rise into place, and the quality bars smoothly change color. The selected large card is saved in the profile, so after a restart the cards are in the same order. A settings reset returns CO₂. The gear opens the [settings menu](src/ui/menu.rs). They are grouped by purpose: display and navigation, language, time and location, measurements and sensors, connections, then update, reset, and device information. Scrollable lists and charts coast after a swipe and spring back at the edges. A tap stops the motion. The "Show battery percentage" toggle is under "Display". "Navigation" lets you choose the [effect](src/ui/effect.rs) for page transitions and swipes: slide, cover, or parallax. With cover and parallax, the right page always lies on top: going forward it slides over, going back it slides away, revealing the page below. The page below darkens to half brightness. With cover, it also shrinks to 90%, and with parallax, it shifts by a third of the travel. Without wraparound swipe, only the background is visible past the last display. Wraparound swipe is also enabled there: past the last main display, the display from the other end slides in following your finger. The default is slide without wraparound swipe. The display, navigation, offsets, standard, units, battery percentage, date and time, and language settings work. "About device" shows the app version, model, display parameters, processor, kernel version, sensor model and manufacturer. [Reset settings](src/app/reset.rs) restores the defaults, forgets all Wi-Fi networks, clears the MQTT and web credentials, disables web access and reopens setup. Measurement history and sensor calibration are preserved. Sensor reset is informational for now. PM2.5 control depends on the version of the running service. Actual control of sensors and networks is limited by the service's capabilities.
 
 Standard settings rows use a [shared grid](src/app/settings/mod.rs) for rendering and touches. A row is 660 × 80 pixels, with side margins and inner padding of 30, a gap of 20, and a radius of 24. The background highlights actions and transitions. Statuses and toggles sit directly on the display background. The 108 × 60 toggle with a white knob 48 in diameter switches position over 200 ms.
 
@@ -213,7 +221,7 @@ out=$(mktemp -d "$PWD/target/forecast.XXXXXX")
 cargo run --release --locked --offline -- --forecast-preview "$out/data" "$out/frames"
 ```
 
-The scenario starts on December 16, 2026, at 12:00 MSK. The city, weather, UV, and outdoor AQI are set in the example. The display has a "Demo" label. The header, home summary, and three clock screensavers use a shared demo date, accounting for the time zone, manual offset, and 12/24-hour mode. Indoor history time continues counting from the start of the simulation. On network loss, a source error, an hour passing since the forecast was issued, or missing data for the city, the panel hides the previous values. At 13:10, an updated summary appears.
+The scenario starts on December 16, 2026, at 12:00 MSK. The city, weather, UV, and outdoor AQI are set in the example. The display has a "Demo" label. The header, home summary, and three clock screensavers use a shared demo date, accounting for the time zone, manual offset, and 12/24-hour mode. The three clocks use the same validated weather and AQI as the summary, without a network request. Indoor history time continues counting from the start of the simulation. On network loss, a source error, an hour passing since the forecast was issued, or missing data for the city, the panel hides the previous values. At 13:10, an updated summary appears.
 
 Demo mode is available only for snapshots with `simulated: true` and a `forecast` block. The example does not access the network or change the selected city, indoor measurements, or MQTT.
 
@@ -360,13 +368,13 @@ The hourly forecast starts at the current UTC hour. For daily charts, the server
 
 ### Web interface
 
-[Settings over Wi-Fi](docs/WEB.md) are available via a separate tile in the last row. After web access is enabled, the panel automatically starts the server when connected to Wi-Fi, including after a reboot. The browser provides MQTT, display, sensors, language and region, Wi-Fi, system, and access control. Building for ARM now requires Zig for ring.
+[Settings over Wi-Fi](docs/WEB.md) are available via the Web interface tile next to Private cloud. After web access is enabled, the panel automatically starts the server when connected to Wi-Fi, including after a reboot. The browser provides MQTT, display, sensors, language and region, Wi-Fi, system, and access control. Building for ARM now requires Zig for ring.
 
 When the device has an address, the "Web interface" screen shows a QR code with a link to that address, centered below the toggle. You can scan it with a phone camera. The code is generated on the device by the [qrcodegen library](src/ui/web.rs): byte mode, error correction level L, versions 1–3. Any IPv4 address fits in version 2, which is a 25 × 25 grid. Dark modules of 7 px are drawn on a white background with a 4-module quiet zone. The image is cached per address and regenerated when the IP changes. Without an address, no QR code is shown and the text remains. The display no longer shows the SHA-256 certificate fingerprint.
 
 ### Local MQTT
 
-In the new build, the editor path is **Settings → Private cloud → Local MQTT**. Open the quick menu by swiping left, tap the gear, and scroll to the end. "Private cloud" is on the right in the second-to-last row, and "Web interface" is alone in the last row. On an older installed build, until it is updated, the editor is available as a separate tile on the right.
+In the new build, the editor path is **Settings → Private cloud → Local MQTT**. Open the quick menu by swiping left, tap the gear, and scroll to the end. "Private cloud" is to the right of "Web interface". On an older installed build, until it is updated, the editor is available as a separate tile on the right.
 
 In "Private Cloud," you can see the connection status. "Refresh status" rereads the local `/health` and keeps the Wi-Fi connection. "MQTT details" shows the active client ID, port, and Discovery. "Local MQTT" opens the editor. The arrow in the editor discards the unsaved draft and returns to the status. Opening the section does not enable publishing by itself.
 
@@ -420,6 +428,10 @@ out=$(mktemp -d "$PWD/target/version.XXXXXX")
 ### Diagnostics
 
 Open "Settings → About device" and swipe up for the remaining rows. The title and Diagnostics button stay in place. Back from Diagnostics restores the position in About. Back from About restores the position in Settings.
+
+Scroll past **Screen test** to **System**. The [resource monitor](src/services/resources.rs) samples the CGS1 once per second while the diagnostics list, system summary or process list is visible. The graph fills from the right over 60 seconds. RAM shows Linux `MemAvailable` when reported and explicitly shows `MemFree` on older kernels. The storage bar shows space available on `/data`. Both bars measure free capacity.
+
+**Processes** shows the four cores and a scrollable list. Tap the CPU or RAM header to sort in descending order. CPU percentages use the total time across all cores. A dash means no valid interval yet. RAM is resident memory (RSS), so shared pages may appear in multiple rows. Only this view reads per-process counters and short names. The USB preview reads them from the monitor. The offline demo uses fixed examples. No process data is saved or sent to the web panel.
 
 The [local service menu](src/ui/settings/about/diagnostics.rs) has five sensor rows and a display test. The list shows the same units and user offsets as the home page. Each sensor's details show the following data from the collector's current snapshot.
 
@@ -560,7 +572,7 @@ Sensor offsets are applied only for display, before unit conversion and quality 
 
 ### PM2.5 restart
 
-When the sensor is turned off in "Settings → PM2.5 sensor", the [card](src/ui/mod.rs) immediately hides the previous value. When it is turned back on, the large display shows a gray zero labeled "Measuring…", as in the stock UI. At that moment, Settings shows "Starting sensor…". The gray zero indicates waiting for the first sample. A measured zero is shown in the normal color and can be recorded in history.
+When the sensor is turned off in "Settings → Sensors → PM2.5 sensor", the [card](src/ui/mod.rs) immediately hides the previous value. When it is turned back on, the large display shows a gray zero labeled "Measuring…", as in the stock UI. At that moment, Settings shows "Starting sensor…". The gray zero indicates waiting for the first sample. A measured zero is shown in the normal color and can be recorded in history.
 
 If the sensor is quickly turned off and on, the panel waits for data from the [new run](../station/docs/APPLIANCE.md#pm25-restart). This requires both new programs. The old collector's response has no run number. Playback on Mac with two PM2.5 values from a history copy and a separate snapshot of the other sensors produced 72 frames in nine languages. This is a simulated toggle. Testing on the LCD is still needed.
 

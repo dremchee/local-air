@@ -10,6 +10,8 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Diagnostic {
     Overview,
+    System,
+    Processes,
     Sensor(usize),
     Screen,
     Restore,
@@ -56,7 +58,34 @@ impl About {
     }
 }
 
+pub(crate) const TABLE_TOP: f32 = 276.;
+pub(crate) const ROW: f32 = 86.;
+
+pub(crate) fn table_top(scroll: f32) -> f32 {
+    (TABLE_TOP - scroll).max(settings::TOP)
+}
+
 impl App {
+    pub(crate) fn processes_limit(&self) -> f32 {
+        (TABLE_TOP + ROW * (1 + self.about.resources.processes.len()) as f32
+            - (settings::top(5) + settings::HEIGHT))
+            .max(0.)
+    }
+
+    pub fn poll_resources(&mut self, now: std::time::Instant) -> bool {
+        let processes = self.navigation.page == Page::Diagnostics(Diagnostic::Processes);
+        let visible = matches!(
+            self.navigation.page,
+            Page::Diagnostics(Diagnostic::Overview | Diagnostic::System | Diagnostic::Processes)
+        ) && self.screen.mode == crate::screen::Mode::Active
+            && self.power == crate::system::Power::Closed;
+        let changed = self.about.resources.poll(now, visible, processes);
+        if processes && changed {
+            self.navigation.scroll = self.navigation.scroll.min(self.processes_limit());
+        }
+        changed
+    }
+
     /// The diagnostics overview: each sensor with `value` of it, the screen
     /// test and the return to the stock firmware. It scrolls by `offset`.
     pub(crate) fn overview_list(
@@ -80,6 +109,11 @@ impl App {
             locale.text(Key::DiagnosticScreen),
             String::new(),
             Diagnostic::Screen,
+        ));
+        items.push(link(
+            locale.text(Key::System),
+            format!("{} {}", locale.text(Key::Cpu), self.about.resources.cpu()),
+            Diagnostic::System,
         ));
         items.push(Item::new(
             Line::Switch {
@@ -158,6 +192,31 @@ impl App {
             return settings::hit(4, start, end)
                 && self.maintenance.firmware.approve(std::time::Instant::now());
         }
+        if view == Diagnostic::System && settings::footer_tapped(start, end) {
+            self.navigation.page = Page::Diagnostics(Diagnostic::Processes);
+            self.navigation.scroll = 0.;
+            return true;
+        }
+        if view == Diagnostic::Processes {
+            use crate::services::resources::Sort;
+            let y = table_top(self.navigation.scroll.round());
+            let column = |p: Point| {
+                if !(y..y + ROW).contains(&p.y) {
+                    return None;
+                }
+                match p.x {
+                    338. ..518. => Some(Sort::Cpu),
+                    518. ..=690. => Some(Sort::Memory),
+                    _ => None,
+                }
+            };
+            let Some(sort) = column(start).filter(|s| Some(*s) == column(end)) else {
+                return false;
+            };
+            self.about.resources.sort_by(sort);
+            self.navigation.scroll = 0.;
+            return true;
+        }
         if view != Diagnostic::Overview {
             return false;
         }
@@ -166,6 +225,10 @@ impl App {
             return false;
         };
         match next {
+            Diagnostic::System => {
+                self.about.diagnostics_scroll = self.navigation.scroll;
+                self.navigation.scroll = 0.;
+            }
             Diagnostic::Journal => return self.about.journal.toggle(),
             Diagnostic::ClearJournal => {
                 return self.about.journal.size > 0 && self.about.journal.clear()

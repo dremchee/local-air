@@ -7,8 +7,8 @@ use egui::{pos2, vec2, Align2, CornerRadius, Stroke, StrokeKind, Ui};
 
 /// A name with a box at the right edge. True on a click.
 pub fn checkbox(ui: &Ui, baseline: f32, name: &str, on: bool) -> bool {
-    text(ui, LEFT, baseline, name, LABEL);
     let response = area(ui, name, LEFT, RIGHT, baseline);
+    text(ui, LEFT, baseline, name, LABEL);
     let middle = pos2(RIGHT - 7.67, baseline - BASE);
     let square = Align2::CENTER_CENTER.anchor_size(middle, vec2(15.33, 15.33));
     let corners = CornerRadius::same(3);

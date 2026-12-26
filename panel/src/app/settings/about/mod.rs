@@ -2,6 +2,7 @@
 pub(crate) mod diagnostics;
 use crate::input::geometry::Point;
 use crate::locale::Key;
+use crate::services::resources::{Resources, Snapshot};
 use crate::{locale::Locale, SIDE};
 pub use diagnostics::Diagnostic;
 
@@ -15,6 +16,8 @@ pub struct About {
     pub(crate) crosshair: Option<Point>,
     pub(crate) readings: crate::app::measurements::Readings,
     pub(crate) samples: [diagnostics::Sample; crate::KEYS.len()],
+    pub(crate) resources: Resources,
+    pub(crate) diagnostics_scroll: f32,
     pub(crate) journal: crate::services::diagnostics::Journal,
 }
 
@@ -28,6 +31,8 @@ impl Default for About {
             crosshair: None,
             readings: Default::default(),
             samples: Default::default(),
+            resources: Default::default(),
+            diagnostics_scroll: 0.,
             journal: Default::default(),
         }
     }
@@ -39,10 +44,15 @@ impl About {
     pub fn device() -> Self {
         let (system, co2) = crate::services::diagnostics::product_info();
         Self {
+            resources: Resources::live(Snapshot::device),
             system,
             co2,
             ..Self::default()
         }
+    }
+
+    pub fn monitor_resources(&mut self, read: fn(bool) -> Option<Snapshot>) {
+        self.resources = Resources::live(read);
     }
 
     pub(crate) fn rows<'a>(

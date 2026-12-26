@@ -7,7 +7,7 @@ use crate::{
     kit::{
         tabs,
         theme::{DIVIDER, ROW, TABS, WIDTH},
-        Column, Gap,
+        Column, TabBar,
     },
     log::Entry,
 };
@@ -192,7 +192,14 @@ fn contents(
     let names = TAB_NAMES.map(|(_, name)| name);
     let chosen = TAB_NAMES.iter().position(|(tab, _)| *tab == view.tab);
     let line = (TABS, DIVIDER);
-    if let Some(i) = tabs(ui, 36., line, Gap::Spread, &names, chosen.unwrap_or(0)) {
+    if let Some(i) = tabs(
+        ui,
+        36.,
+        line,
+        TabBar::Navigation,
+        &names,
+        chosen.unwrap_or(0),
+    ) {
         view.tab = TAB_NAMES[i].0;
     }
     let mut observe = false;
@@ -209,6 +216,11 @@ fn contents(
             .id_salt(tab)
             .auto_shrink(false)
             .show(&mut ui, |ui| match tab {
+                Tab::Sensors if info.waiting => {
+                    let mut column = Column::new(ui);
+                    column.named("Waiting for sensor data…");
+                    column.finish();
+                }
                 Tab::Sensors if monitor => sensors::measured(ui, app),
                 Tab::Sensors => observe = sensors::draw(ui, view, controls, state),
                 Tab::Project => changed = project::draw(ui, view, info, app),
@@ -216,7 +228,14 @@ fn contents(
                 _ => changed = device::draw(ui, view, controls, app, state, info, &mut observe),
             });
     }
-    changed |= screens::draw(ui, view, app);
+    if info.waiting {
+        let mut footer = Column::at(ui, view.bottom());
+        if footer.button("Back to demo", crate::kit::Style::Secondary) {
+            view.action = Some(project::Action::Disconnect);
+        }
+    } else {
+        changed |= screens::draw(ui, view, app);
+    }
     if observe {
         if let Err(e) = app.observe(state) {
             eprintln!("simulator: {e}");

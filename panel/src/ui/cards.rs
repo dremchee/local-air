@@ -101,9 +101,15 @@ impl Egui {
         let before = (app.navigation.selected as i32 - app.navigation.motion.card_step)
             .rem_euclid(5) as usize;
         let mut cards = Vec::new();
-        for (offset, x, y) in std::iter::once((0, 30., 100.)).chain(CARDS) {
-            let i = (app.navigation.selected + offset) % 5;
-            let old = (before + offset) % 5;
+        let prefs = &app.screen.prefs;
+        let dy = prefs.cards_shift();
+        let layout = |selected| {
+            std::iter::once((selected, 30., 100. + dy)).chain(prefs.small_cards(selected))
+        };
+        let current = app.navigation.selected;
+        let previous = if progress < 1. { before } else { current };
+        for (offset, ((i, x, y), (old, _, _))) in layout(current).zip(layout(previous)).enumerate()
+        {
             let lift = if offset == 0 { 12. } else { 6. };
             if progress < 1. && old != i {
                 cards.push((
@@ -130,7 +136,7 @@ impl Egui {
             let mut painter = painter.clone();
             if !big {
                 painter.set_clip_rect(
-                    Rect::from_min_max(pos2(dx, 430.), pos2(dx + 720., 720.))
+                    Rect::from_min_max(pos2(dx, 430. + dy), pos2(dx + 720., 720.))
                         .intersect(painter.clip_rect()),
                 );
             }
@@ -193,8 +199,8 @@ impl Egui {
             if big {
                 if progress >= 1. && current {
                     let bounds = Rect::from_min_max(
-                        pos2(digits.left() - dx, 172.),
-                        pos2((unit_rect.right() - dx).min(585.), 313.),
+                        pos2(digits.left() - dx, 172. + dy),
+                        pos2((unit_rect.right() - dx).min(585.), 313. + dy),
                     );
                     app.navigation.reading_bounds.set(Some((i, bounds.into())));
                 }
@@ -215,7 +221,7 @@ impl Egui {
                     },
                 );
                 let bounds = p.text(
-                    pos2(x + 4., 359.),
+                    pos2(x + 4., 359. + dy),
                     Align2::LEFT_CENTER,
                     &caption,
                     widgets::fit_font(p, &caption, 30., if tvoc_init { 596. } else { 652. }),
@@ -223,10 +229,10 @@ impl Egui {
                 );
                 if tvoc_init {
                     let left = bounds.right().round() + 20.;
-                    self.image(p, "tvoc_about", left, 341.);
+                    self.image(p, "tvoc_about", left, 341. + dy);
                     if progress >= 1. && current {
                         app.sensors.tvoc.help.set(Some(
-                            Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.))
+                            Rect::from_min_size(pos2(left - dx, 341. + dy), vec2(36., 36.))
                                 .expand(20.)
                                 .into(),
                         ));

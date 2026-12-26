@@ -24,6 +24,15 @@ impl Preview {
         self
     }
 
+    /// Refresh just the spinner over a flat strip of a cached waiting screen.
+    pub fn loading_strip(&mut self, strip: &mut [Pixel], size: f32) {
+        let center = pos2(SIDE as f32 / 2., (strip.len() / SIDE) as f32 / 2.);
+        strip.fill(PANEL_BACKGROUND);
+        self.egui.raster_strip(strip, |ui, p| {
+            ui.spinner(&self.app, p, center, "loading", size, 1200)
+        });
+    }
+
     pub fn render(&mut self, pixels: &mut [Pixel]) -> Result<()> {
         self.egui.render(&mut self.app, pixels)
     }

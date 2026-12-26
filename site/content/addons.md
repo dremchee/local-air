@@ -23,6 +23,8 @@ On a Mac with an Intel processor, run `make emulator` from a [full checkout](./b
 
 Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. When a build fails, a notice says so and its **Open Logs** button shows the errors.
 
+**Running** means the add-on is running locally in the simulator. Click the **×** next to the status to close the project and keep it from reopening on startup. The project folder and any copy installed on the monitor stay in place.
+
 **Open on the display** in the same tab jumps to the home page, a screen, the screensaver or the menu of the add-on. On the display itself **Settings → Add-ons** lists every add-on that has screens or settings.
 
 ## The parts of an add-on {#parts}

@@ -173,7 +173,11 @@ impl Egui {
     // The software path records these spinner positions in its bitmap
     // cache. A direct frame has no cache, so query the live readings.
     pub(super) fn gpu_preparing(&self, app: &App) -> bool {
-        (0..KEYS.len()).any(|i| i != app.navigation.selected && self.preparing_spinner(app, i))
+        (0..KEYS.len()).any(|i| {
+            !app.screen.prefs.hidden_cards[i]
+                && i != app.navigation.selected
+                && self.preparing_spinner(app, i)
+        })
     }
 }
 

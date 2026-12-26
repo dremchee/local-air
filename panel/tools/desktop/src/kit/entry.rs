@@ -3,7 +3,7 @@ use super::{
     theme::{FONT_LOG, LABEL, LEFT, NAME, RIGHT, TEXT},
 };
 use crate::log::Entry;
-use egui::{pos2, vec2, Id, Rect, Sense, Ui};
+use egui::{pos2, vec2, Id, Rect, Ui};
 
 /// Where the module and the message start, after the time.
 const FROM: f32 = LEFT + 56.;
@@ -21,7 +21,7 @@ pub fn entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f32, b
     let second = first + module.size().y + 2.;
     let height = second - top + message.size().y + PAD;
     let area = Rect::from_min_size(pos2(LEFT, top), vec2(RIGHT - LEFT, height));
-    let response = ui.interact(area, Id::new(("log", id)), Sense::click());
+    let response = super::clickable(ui, area, Id::new(("log", id)));
     let paint = |x, y, galley, color| {
         ui.painter()
             .galley_with_override_text_color(pos2(x, y), galley, color);

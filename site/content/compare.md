@@ -60,7 +60,7 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 
 - [Weather forecast](./interface) on the display, from a provider you choose, and screensavers including a flip clock.
 - [Three page transition effects](./interface/navigation#navigation), wrap-around swiping and a choice of the main reading.
-- A [settings menu of 15 tiles](./interface/settings#settings).
+- A [two-column settings menu](./interface/settings#settings).
 - A [PM2.5 standard switch](./interface/readings#details) and a shared temperature and humidity diagram.
 - A diagnostics page: sensor status, battery, memory, storage and a file integrity check.
 - The [web panel](./web), [JSON backup](./backup), [Home Assistant Discovery](./mqtt/home-assistant), your own time servers and [signed updates over Wi-Fi](./ota).

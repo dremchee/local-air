@@ -22,10 +22,11 @@ use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
-    window::{Window, WindowId},
+    window::{CursorIcon, Window, WindowId},
 };
 
 mod canvas;
+mod contact;
 mod controls;
 mod kit;
 mod log;
@@ -60,6 +61,7 @@ fn info(project: &Option<project::Project>) -> sidebar::project::Info<'_> {
         packing: project.as_ref().is_some_and(project::Project::packing),
         failed: project.as_ref().is_some_and(project::Project::failed),
         monitor: None,
+        waiting: false,
     }
 }
 
@@ -88,6 +90,7 @@ struct Demo {
     fixtures: PathBuf,
     /// The folder the user is choosing.
     choosing: Option<mpsc::Receiver<PathBuf>>,
+    waiting_frame: Option<(kit::Waiting, bool)>,
     pixels: Vec<Pixel>,
 }
 
@@ -95,6 +98,9 @@ impl Demo {
     fn usb() -> Result<Self> {
         let mut ui = Preview::new()?.with_shaders(local_air_shaders::Gl::default());
         ui.app.sync_display_time(None);
+        ui.app.about.monitor_resources(|processes| {
+            air_display::services::resources::Snapshot::usb(processes, |cmd| usb::shell(cmd).ok())
+        });
         ui.app
             .editors
             .weather
@@ -114,6 +120,7 @@ impl Demo {
             missed: false,
             fixtures: PathBuf::new(),
             choosing: None,
+            waiting_frame: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -126,6 +133,7 @@ impl Demo {
         };
         // The side panel stays, with nothing of the simulation changing.
         next.monitor = usb.then(Default::default);
+        next.ui.app.screen.prefs.locale = self.ui.app.screen.prefs.locale;
         next.controls = next.controls.or(self.controls.take());
         next.fixtures = std::mem::take(&mut self.fixtures);
         next.notices = std::mem::take(&mut self.notices);
@@ -142,7 +150,11 @@ impl Demo {
     fn label(&self) -> &'static str {
         match &self.source {
             Source::Offline { .. } => "Демо",
-            Source::Usb(connection) => connection.label,
+            Source::Usb(connection) => match connection.link {
+                usb::Link::Connecting => "Подключение по USB…",
+                usb::Link::Offline => "Нет связи по USB",
+                usb::Link::Online => "USB · онлайн",
+            },
         }
     }
 
@@ -160,15 +172,54 @@ impl Demo {
         }
     }
 
+    fn close_project(&mut self) {
+        // Dropping the host stops its local process and its file watcher.
+        self.addon = None;
+        self.choosing = None;
+        self.notices.close(Topic::Build);
+        self.notices.close(Topic::Package);
+        let app = &mut self.ui.app;
+        let saver = app.screen.prefs.addon_saver;
+        app.addons.open_mut().close();
+        app.screen.prefs.addon_saver = false;
+        if matches!(
+            app.navigation.page,
+            Page::AddonMenu
+                | Page::Addons
+                | Page::Addon(_)
+                | Page::AddonInput(_)
+                | Page::AddonHome(_)
+        ) || (saver && app.screen.mode == air_display::screen::Mode::Saver)
+        {
+            app.screen.wake(app.navigation.motion.now);
+            app.navigation.motion.cancel();
+            app.navigation.page = Page::Sensors;
+            app.navigation.scroll = 0.;
+        } else if app.navigation.page == Page::Menu {
+            app.navigation.scroll = app.navigation.scroll.min(air_display::nav::MAX_SCROLL);
+        }
+    }
+
     fn project_action(&mut self, action: sidebar::project::Action) {
         use sidebar::project::Action;
         match (action, &mut self.addon) {
             (Action::Open, _) => self.choose_addon(),
-            (Action::Connect | Action::Disconnect, _) => {
-                // The project opens again, which would drop the package.
+            (Action::Connect | Action::Disconnect | Action::Close, _) => {
+                // Dropping a project would also lose the result of an upload.
                 if self.addon.as_ref().is_some_and(project::Project::packing) {
                     let text = "Wait until the add-on is packed";
                     self.notices.show(Topic::Monitor, Kind::Info, text);
+                    return;
+                }
+                if action == Action::Close {
+                    self.close_project();
+                    if let Err(e) = project::remember(None) {
+                        self.notices.show(
+                            Topic::Build,
+                            Kind::Error,
+                            format!("Could not clear the startup project: {e}"),
+                        );
+                    }
                     return;
                 }
                 let usb = action == Action::Connect;
@@ -268,7 +319,9 @@ impl Demo {
             self.choosing = None;
             self.open_addon(path);
             if self.addon.is_some() {
-                project::remember(path);
+                if let Err(e) = project::remember(Some(path)) {
+                    air_journal::report!("add-on folder not remembered: {e}");
+                }
             }
             self.ui.app.navigation.page = Page::AddonMenu;
         }
@@ -294,14 +347,22 @@ impl Demo {
             self.ui.app.supply = Supply::parse(&watch.monitor.supply);
             // Units, language, clock and the location of the weather.
             if let Some(settings) = watch.new_settings() {
-                match serde_json::from_str(settings) {
-                    Ok(prefs) => self.ui.app.screen.prefs = prefs,
+                match serde_json::from_str::<air_display::app::preferences::Preferences>(settings) {
+                    Ok(prefs) if prefs.valid() => {
+                        if prefs.hidden_cards[self.ui.app.navigation.selected] {
+                            self.ui.app.navigation.selected = prefs.card;
+                        }
+                        self.ui.app.screen.prefs = prefs;
+                    }
+                    Ok(_) => air_journal::report!("invalid monitor settings"),
                     Err(e) => air_journal::report!("monitor settings: {e}"),
                 }
             }
         }
         let noticed = self.notices.tick(now, self.held);
-        self.poll_source(now) || drew || told || noticed || chosen.is_some()
+        let source_changed = self.poll_source(now);
+        let resources_changed = self.ui.app.poll_resources(now);
+        resources_changed || source_changed || drew || told || noticed || chosen.is_some()
     }
 
     /// Say when the monitor on USB begins or stops to answer. `before` is
@@ -310,6 +371,9 @@ impl Demo {
         let Some(monitor) = self.monitor.as_ref().filter(|_| told).map(|m| &m.monitor) else {
             return;
         };
+        if !monitor.answers() && self.waiting().is_none() {
+            return;
+        }
         let (kind, text) = match (before == Some(true), monitor.answers()) {
             (false, true) => {
                 let at = monitor.address().map(|ip| format!(" at {ip}"));
@@ -352,7 +416,14 @@ impl Demo {
                 self.controls.is_none() && demo_wifi(nav)
             }
             Source::Usb(connection) => {
+                let was_online = connection.link == usb::Link::Online;
                 let updated = connection.poll(&mut self.ui.app, now);
+                // Recheck the slower device probe immediately on loss or recovery.
+                if was_online != (connection.link == usb::Link::Online) {
+                    if let Some(watch) = &mut self.monitor {
+                        watch.refresh();
+                    }
+                }
                 self.weather.update(&mut self.ui.app, now) || updated
             }
         }
@@ -423,10 +494,39 @@ impl Demo {
             fixtures: PathBuf::new(),
             addon: None,
             choosing: None,
+            waiting_frame: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
+    fn waiting(&self) -> Option<kit::Waiting> {
+        let Source::Usb(connection) = &self.source else {
+            return None;
+        };
+        match connection.link {
+            usb::Link::Online => None,
+            _ if self
+                .monitor
+                .as_ref()
+                .is_some_and(|watch| watch.monitor.answers()) =>
+            {
+                Some(kit::Waiting::Readings)
+            }
+            usb::Link::Connecting => Some(kit::Waiting::Connecting),
+            usb::Link::Offline => Some(kit::Waiting::Disconnected),
+        }
+    }
+
     fn render(&mut self) -> Result<()> {
+        if let Some(waiting) = self.waiting() {
+            let russian = self.ui.app.screen.prefs.locale == air_display::locale::Locale::Ru;
+            if self.waiting_frame != Some((waiting, russian)) {
+                self.pixels = waiting.draw(russian);
+                self.waiting_frame = Some((waiting, russian));
+            }
+            waiting.animate(&mut self.ui, &mut self.pixels);
+            return Ok(());
+        }
+        self.waiting_frame = None;
         if let Source::Offline { day, .. } = &self.source {
             if self.ui.app.addon_needs_history() {
                 self.ui.app.set_addon_history(day);
@@ -449,6 +549,7 @@ impl Demo {
         let monitor = self.monitor.as_ref().map(|watch| {
             let monitor = &watch.monitor;
             match (monitor.answers(), monitor.address()) {
+                (false, _) if self.waiting().is_none() => ("USB connected".into(), true),
                 (false, _) => (monitor.silence().into(), false),
                 (true, Some(ip)) => (format!("USB connected · {ip}"), true),
                 (true, None) => ("USB connected".into(), true),
@@ -518,9 +619,11 @@ struct App {
     /// The size the window settled at.
     settled: egui::Vec2,
     down: bool,
+    contact: contact::Contact,
     /// The pointer is over the side panel, or a drag began there.
     aside: bool,
     aside_down: bool,
+    pointing: bool,
     pinch: Option<(f32, f32)>,
     last_title: Option<String>,
 }
@@ -534,10 +637,12 @@ impl App {
         if let (Some(sidebar), Backend::Local(demo)) = (&mut self.sidebar, &mut self.backend) {
             let [_, _, width, height] = place.panel;
             let stale = sidebar.canvas.pixels.len() != width * height;
+            let waiting = demo.waiting().is_some();
             if let Some(controls) = &mut demo.controls {
                 let log = log::entries();
-                let app = &mut demo.ui.app;
                 let mut info = info(&demo.addon);
+                info.waiting = waiting;
+                let app = &mut demo.ui.app;
                 info.monitor = demo.monitor.as_ref().map(|m| &m.monitor);
                 let stale = sidebar.changed(controls, app, &demo.state, &log, info) || stale;
                 if stale || sidebar.canvas.pending(Instant::now()) {
@@ -563,7 +668,23 @@ impl App {
         if let (Some(shell), Backend::Local(demo)) = (&mut self.shell, &self.backend) {
             let size = [size.width as usize, size.height as usize];
             let scale = window.scale_factor() as f32;
-            shell.draw(size, scale, Self::layout(window), demo.bars());
+            let layout = Self::layout(window);
+            shell.draw(size, scale, layout, demo.bars());
+            let pointing = if self.overlay.held() {
+                self.overlay.pointing()
+            } else if self.aside {
+                self.sidebar.as_ref().is_some_and(|s| s.canvas.pointing)
+            } else {
+                !self.down && self.pointer.is_some_and(|p| layout.status(p))
+            };
+            if self.pointing != pointing {
+                self.pointing = pointing;
+                window.set_cursor(if pointing {
+                    CursorIcon::Pointer
+                } else {
+                    CursorIcon::Default
+                });
+            }
         }
         let pixels = match &mut self.backend {
             Backend::Local(demo) => {
@@ -588,6 +709,8 @@ impl App {
         scale::copy(pixels, side, |x, y, pixel| {
             buffer[(top + y) * width + left + x] = color(pixel);
         });
+        self.contact
+            .draw(&mut buffer, width, place.display, self.start.elapsed());
         if let Some(sidebar) = &self.sidebar {
             let [left, top, wide, _] = place.panel;
             for (y, from) in sidebar.canvas.pixels.chunks_exact(wide.max(1)).enumerate() {
@@ -724,6 +847,9 @@ impl App {
                 self.aside = aside;
                 if left {
                     sidebar.canvas.input(egui::Event::PointerGone);
+                }
+                // Idle pointer motion over the LCD normally needs no frame.
+                if left || (self.pointing && layout.display.contains(point)) {
                     window.request_redraw();
                 }
                 if aside {
@@ -794,13 +920,12 @@ impl App {
                 });
                 true
             }
-            WindowEvent::CursorLeft { .. } if self.overlay.held() => {
+            WindowEvent::CursorLeft { .. } if !self.aside_down => {
+                self.pointer = None;
                 self.overlay.left();
-                true
-            }
-            WindowEvent::CursorLeft { .. } if self.aside && !self.aside_down => {
-                self.aside = false;
-                sidebar.canvas.input(egui::Event::PointerGone);
+                if std::mem::take(&mut self.aside) {
+                    sidebar.canvas.input(egui::Event::PointerGone);
+                }
                 true
             }
             _ => false,
@@ -888,6 +1013,9 @@ impl ApplicationHandler for App {
                 }
                 Pointer::Move(point.into())
             }
+            _ if matches!(&self.backend, Backend::Local(demo) if demo.waiting().is_some()) => {
+                return
+            }
             WindowEvent::PinchGesture { delta, phase, .. } if !self.down => {
                 let Backend::Local(demo) = &mut self.backend else {
                     return;
@@ -955,6 +1083,8 @@ impl ApplicationHandler for App {
                 match event.logical_key {
                     Key::Named(NamedKey::Escape) => {
                         let nav = &mut demo.ui.app;
+                        self.contact = Default::default();
+                        self.down = false;
                         nav.screen.wake(now);
                         nav.input_at(Pointer::Cancel, now);
                         nav.navigation.motion.cancel();
@@ -987,6 +1117,7 @@ impl ApplicationHandler for App {
         };
         match &mut self.backend {
             Backend::Local(demo) => {
+                self.contact.input(input, now);
                 demo.ui.app.input_at(input, now);
                 window.request_redraw();
             }
@@ -1025,12 +1156,27 @@ impl ApplicationHandler for App {
             || self.overlay.pending(Instant::now());
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
+                let changed = demo.poll(Instant::now());
+                let waiting = demo.waiting();
+                if waiting.is_some() && (self.down || self.pinch.is_some()) {
+                    self.down = false;
+                    self.pinch = None;
+                    self.contact = Default::default();
+                    demo.ui.app.input_at(Pointer::Cancel, self.start.elapsed());
+                }
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
                     || demo.ui.egui.saver_animating(&demo.ui.app)
-                    || self.down;
+                    || self.down
+                    || self.contact.fading();
                 (
-                    demo.poll(Instant::now()) || active || aside,
-                    if active
+                    changed || active || aside || waiting.is_some(),
+                    if waiting.is_some() && !aside {
+                        if waiting == Some(kit::Waiting::Disconnected) {
+                            66
+                        } else {
+                            33
+                        }
+                    } else if active
                         || aside
                         || matches!(
                             demo.ui.app.navigation.page,
@@ -1140,8 +1286,10 @@ fn main() -> Result<()> {
         resized: None,
         settled: shell::SIZE,
         down: false,
+        contact: Default::default(),
         aside: false,
         aside_down: false,
+        pointing: false,
         pinch: None,
         last_title: None,
     };

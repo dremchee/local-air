@@ -31,7 +31,7 @@ pub fn card(ui: &Ui, width: f32, bottom: f32, notice: &Notice) -> (Rect, Option<
     icon::mark(ui, rect.min + vec2(22., 22.), notice.kind);
     ui.painter().galley(rect.min + vec2(FROM, 12.), words, TEXT);
     let corner = rect.right_top() + vec2(-20., 22.);
-    if icon_button(ui, ("close", notice.topic), corner, icon::cross) {
+    if icon_button(ui, ("close", notice.topic), corner, icon::cross).clicked() {
         return (rect, Some(Touched::Close));
     }
     let at = rect.left_bottom() + vec2(FROM, -BUTTON - 12.);

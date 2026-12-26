@@ -1,4 +1,5 @@
 //! The diagnostics pages and the confirmation of OEM recovery.
+mod system;
 use crate::about::Diagnostic;
 use crate::locale::{Key, Locale};
 use crate::ui::widgets::fit_label;
@@ -63,6 +64,8 @@ impl Egui {
         let locale = prefs.locale;
         let t = |k| locale.text(k);
         let title = match view {
+            Diagnostic::System => t(Key::System),
+            Diagnostic::Processes => t(Key::Processes),
             Diagnostic::Screen => t(Key::DiagnosticScreen),
             Diagnostic::Sensor(i) if i < KEYS.len() => t(crate::sensor::name(crate::SENSORS[i])),
             _ => t(Key::Diagnostics),
@@ -77,6 +80,8 @@ impl Egui {
             subscript(p, pos2(130., 60.));
         }
         match view {
+            Diagnostic::System => self.system_summary(app, p),
+            Diagnostic::Processes => self.processes(app, p),
             Diagnostic::Overview => {
                 let scroll = app.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);

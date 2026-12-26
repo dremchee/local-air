@@ -217,7 +217,7 @@ The [network thread](../src/supervisor/wifi.rs) handles wpa_supplicant and DHCP.
 
 Publishing via [local MQTT](NETWORK.md) is optional. Time, backlight, language, and PM2.5 enablement are stored in `/data/.local-air/display.json`.
 
-"Settings → PM2.5 sensor" controls measurements without restarting the service. The collector checks the board, port access, and whether power can be safely removed, publishes `pm25.ready`, and opens ttyS2 after the user enables the sensor. While the sensor is active, supervision needs the `pm25.dirty` file for crash recovery. Do not delete it manually. If startup fails, the next attempt happens after the switch is turned off and on again.
+"Settings → Sensors → PM2.5 sensor" controls measurements without restarting the service. The collector checks the board, port access, and whether power can be safely removed, publishes `pm25.ready`, and opens ttyS2 after the user enables the sensor. While the sensor is active, supervision needs the `pm25.dirty` file for crash recovery. Do not delete it manually. If startup fails, the next attempt happens after the switch is turned off and on again.
 
 ### PM2.5 restart
 
@@ -229,7 +229,7 @@ The [collector](../src/live/particles.rs) checks the number after reading the UA
 
 ### PM2.5 night mode
 
-On "Settings → PM2.5 sensor", the "Measure at night" switch and the "Interval" row control the fan at night: "Continuous", or every 15, 30, or 60 minutes. The night rows are shown only while the sensor is enabled. Turning the switch off writes `paused` and keeps the previous interval in `pm25_night_last`. Night is the same `from`–`to` window as the display night shutoff, in the `clock.offset_min` time zone, even if the display shutoff is disabled. With "Same time as display" off, `pm25_own_night: true` and a separate `pm25_from`–`pm25_to` window apply, 23:00–07:00 by default. The choice is stored in `pm25_night`:
+On "Settings → Sensors → PM2.5 sensor", the "Measure at night" switch and the "Interval" row control the fan at night: "Continuous", or every 15, 30, or 60 minutes. The night rows are shown only while the sensor is enabled. Turning the switch off writes `paused` and keeps the previous interval in `pm25_night_last`. Night is the same `from`–`to` window as the display night shutoff, in the `clock.offset_min` time zone, even if the display shutoff is disabled. With "Same time as display" off, `pm25_own_night: true` and a separate `pm25_from`–`pm25_to` window apply, 23:00–07:00 by default. The choice is stored in `pm25_night`:
 
 | Value | At night |
 | --- | --- |
@@ -243,7 +243,7 @@ During a pause, `/v1/state` returns PM2.5 with `disabled` status, the previous `
 
 ### CO2 calibration and ABC
 
-"Settings → Sensor calibration → CO₂" replaces the stock CO₂ reset. Both sensors use the same confirmation, cancellation and fresh-air checks.
+"Settings → Sensors → Sensor calibration → CO₂" replaces the stock CO₂ reset. Both sensors use the same confirmation, cancellation and fresh-air checks.
 
 **Sensirion SCD30** (experimental) requires both calibration attributes on the factory driver. At 240 s, the collector checks that the current reference is readable, writes 405 ppm via `scd30_set_recalibration` and checks `scd30_read_recalibration`, with up to two retries on a mismatch. An I/O error stops the operation. After another 60 s the reference is checked again. Automatic self-calibration is unchanged.
 
@@ -257,7 +257,7 @@ Progress is published in `/v1/state` as `co2_service`: `phase` (`idle`, `waiting
 
 ### TVOC reset
 
-"Settings → Sensor calibration → tVOC" replicates the stock `TVOCRunner::restoreSensor` ([analysis](LIFECYCLE.md#channel-preparation)). After confirmation, the panel increments `tvoc_reset_run`. The [collector](../src/live/voc.rs) compares it with the last accepted number in the archive. For a new number, it deletes the saved baseline, records the number, and starts a 14,400 s initialization. After 900 s it repeats `iaq_init`. When the countdown ends, it reads and saves the new baseline from `iaq_baseline`, retrying in an hour on failure.
+"Settings → Sensors → Sensor calibration → tVOC" replicates the stock `TVOCRunner::restoreSensor` ([analysis](LIFECYCLE.md#channel-preparation)). After confirmation, the panel increments `tvoc_reset_run`. The [collector](../src/live/voc.rs) compares it with the last accepted number in the archive. For a new number, it deletes the saved baseline, records the number, and starts a 14,400 s initialization. After 900 s it repeats `iaq_init`. When the countdown ends, it reads and saves the new baseline from `iaq_baseline`, retrying in an hour on failure.
 
 A profile without the field is read as 0. The first number after installation and a number lower than the accepted one are only recorded. A collector restart neither repeats nor loses a reset. The accepted number is published as `tvoc_reset_run`. While the panel number is higher, the button shows "Initializing sensor". The reset runs only in standalone mode and has not yet been tested on the device.
 

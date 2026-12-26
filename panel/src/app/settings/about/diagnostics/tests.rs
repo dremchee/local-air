@@ -12,9 +12,9 @@ fn tap(nav: &mut App, x: f32, y: f32) {
 fn diagnostics_button_opens_the_local_view_and_back_keeps_menu_position() {
     let mut nav = App::co2();
     nav.navigation.page = Page::Menu;
-    nav.navigation.scroll = 300.;
+    nav.navigation.scroll = crate::nav::MAX_SCROLL;
     let prefs = nav.screen.prefs;
-    tap(&mut nav, 190., 686.);
+    tap(&mut nav, 180., 650.);
     for _ in 0..7 {
         tap(&mut nav, 360., 210.);
     }
@@ -52,7 +52,7 @@ fn diagnostics_button_opens_the_local_view_and_back_keeps_menu_position() {
             nav.navigation.scroll,
             nav.navigation.selected
         ),
-        (Page::Menu, 300., 2)
+        (Page::Menu, crate::nav::MAX_SCROLL, 2)
     );
     assert_eq!(nav.screen.prefs, prefs);
     assert_eq!(nav.power, Power::Closed);
@@ -114,9 +114,9 @@ fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
     assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Screen));
     tap(&mut nav, 60., 60.);
     nav.input(Pointer::Down(point(300., 600.)));
-    nav.input(Pointer::Up(point(300., 300.)));
+    nav.input(Pointer::Up(point(300., 200.)));
     // The debug log switch and its clear button come before the stock return.
-    assert_eq!(nav.navigation.scroll, 300.);
+    assert_eq!(nav.navigation.scroll, 400.);
     // Without a journal on this host, both do nothing and keep the overview.
     for y in [460., 560.] {
         assert!(!nav.diagnostic_input(Diagnostic::Overview, point(515., y), point(515., y)));
@@ -131,4 +131,40 @@ fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
         assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Overview));
         assert_eq!(nav.maintenance.firmware.phase, Phase::Disabled);
     }
+}
+
+#[test]
+fn system_scrolls_after_screen_test_and_back_restores_the_same_list() {
+    use crate::services::resources::Sort;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Diagnostics(Diagnostic::Overview);
+    nav.navigation.scroll = nav.vertical_limit();
+    assert_eq!(nav.navigation.scroll, 400.);
+    tap(&mut nav, 360., 260.);
+    assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Screen));
+    tap(&mut nav, 60., 60.);
+    tap(&mut nav, 360., 360.);
+    assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::System));
+    assert_eq!(nav.navigation.scroll, 0.);
+    tap(&mut nav, 360., 660.);
+    assert_eq!(
+        nav.navigation.page,
+        Page::Diagnostics(Diagnostic::Processes)
+    );
+    assert_eq!(nav.about.resources.processes[2].name, "wpa_supplicant");
+    tap(&mut nav, 620., 319.);
+    assert!(nav.about.resources.sort == Sort::Memory);
+    assert_eq!(nav.about.resources.processes[2].name, "adbd");
+    nav.navigation.scroll = nav.vertical_limit();
+    assert!(nav.navigation.scroll > 0.);
+    tap(&mut nav, 460., 150.);
+    assert!(nav.about.resources.sort == Sort::Cpu);
+    assert_eq!(nav.navigation.scroll, 0.);
+    nav.navigation.scroll = nav.vertical_limit();
+    tap(&mut nav, 60., 60.);
+    assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::System));
+    assert_eq!(nav.navigation.scroll, 0.);
+    tap(&mut nav, 60., 60.);
+    assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Overview));
+    assert_eq!(nav.navigation.scroll, 400.);
 }

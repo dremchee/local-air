@@ -98,20 +98,27 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
         clock: 0,
     };
     panel.ui.app.navigation.page = Page::Menu;
-    panel.ui.app.navigation.scroll = air_display::nav::menu_tap(Page::About).unwrap().0;
+    let scroll_to_end = |panel: &mut Panel| {
+        panel.ui.app.input(Pointer::Down(point(220., 680.)));
+        panel.ui.app.input(Pointer::Move(point(220., 90.)));
+        panel.ui.app.input(Pointer::Up(point(220., 90.)));
+        panel.ui.app.navigation.scroll
+    };
+    let initial = scroll_to_end(&mut panel);
     panel.ui.render(&mut panel.pixels).unwrap();
     let without = panel.pixels.clone();
     // The first answer of a new program is slow. The tile appears once it
     // said what it has.
     panel.settle("start");
+    let scroll = scroll_to_end(&mut panel);
+    assert_eq!(scroll, initial);
     assert!(panel.settle("menu") != without);
-    let scroll = panel.ui.app.navigation.scroll;
     panel.ui.app.navigation.page = Page::Sensors;
     panel.swipe_home();
     panel.ui.app.navigation.page = Page::Menu;
     panel.ui.app.navigation.scroll = scroll;
-    let (_, about) = air_display::nav::menu_tap(Page::About).unwrap();
-    panel.tap(720. - about.x, about.y);
+    // Add-ons fill the last cell next to About.
+    panel.tap(530., 650.);
     // The tile leads to the list, also with one add-on.
     assert_eq!(panel.ui.app.navigation.page, Page::Addons);
     panel.settle("list");

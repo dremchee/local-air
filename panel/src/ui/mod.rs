@@ -30,7 +30,6 @@ mod widgets;
 mod wifi;
 
 use super::*;
-use crate::app::grid::CARDS;
 use crate::{app::App, nav::Page};
 use crate::{locale::Key, wifi_driver::Link};
 use dialog::Dialog;
@@ -248,7 +247,11 @@ impl Egui {
         }
         let selected = app.navigation.selected;
         for index in 1..KEYS.len() {
-            app.navigation.selected = (selected + index) % KEYS.len();
+            let next = (selected + index) % KEYS.len();
+            if app.screen.prefs.hidden_cards[next] {
+                continue;
+            }
+            app.navigation.selected = next;
             let frame = self.render(app, pixels);
             app.navigation.selected = selected;
             frame?;

@@ -1,12 +1,12 @@
 use super::{
-    area,
     button::{button, Style},
     checkbox::checkbox,
     entry::entry,
     icon::chevron,
+    label_area,
     menu::menu,
     slider::slider,
-    tabs::{tabs, Gap},
+    tabs::{tabs, TabBar},
     text::{text, text_right, wrapped},
     theme::{
         BASE, BUTTON, CHEVRON, DIVIDER, FACT, FAINT, GAP, HEAD, LABEL, LEFT, LINE, NAME, RIGHT,
@@ -89,14 +89,15 @@ impl<'a> Column<'a> {
         }
         let baseline = top + HEAD / 2. + BASE;
         let open = !folded.contains(&name);
-        let response = area(ui, name, LEFT, RIGHT, baseline);
-        let (ink, sign) = match response.hovered() {
-            true => (TEXT, TEXT),
-            false => (NAME, LABEL),
+        let response = label_area(ui, name, LEFT, RIGHT, baseline);
+        let sign = if response.hovered() {
+            TEXT
+        } else {
+            NAME.linear_multiply(0.5)
         };
         let at = pos2(CHEVRON, baseline - BASE);
         chevron(ui, at, open, 0.667, Stroke::new(1.33_f32, sign));
-        text(ui, LEFT, baseline, name, ink);
+        text(ui, LEFT, baseline, name, NAME);
         if response.clicked() {
             if open {
                 folded.push(name);
@@ -213,7 +214,7 @@ impl<'a> Column<'a> {
         let baseline = self.y + HEAD / 2. + BASE;
         self.y += HEAD;
         let line = (self.y, FAINT);
-        let clicked = tabs(self.ui, baseline, line, Gap::Fixed(24.), names, chosen);
+        let clicked = tabs(self.ui, baseline, line, TabBar::Inline(24.), names, chosen);
         self.y += 1.;
         clicked
     }

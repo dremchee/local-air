@@ -24,4 +24,18 @@ On the touchscreen, you can scan and connect to Wi-Fi networks, configure your o
 
 </div>
 
+In **Diagnostics**, swipe up and tap **System** just below **Screen test**. The graph shows the last minute of CPU usage, starting when you open diagnostics. The bars show available RAM and free space on `/data`. Older kernels report free RAM instead of available RAM.
+
+Tap **Processes** to see how busy each core is. Tap the CPU or RAM column to bring the busiest processes or the largest memory users to the top. CPU usage appears after two readings.
+
+<div class="screens">
+
+[![CPU usage, memory and storage.](/screens/cgs1-diagnostics-system.png)](/screens/cgs1-diagnostics-system.png)
+*CPU usage, memory and storage.*
+
+[![Processes sorted by CPU usage.](/screens/cgs1-diagnostics-processes.png)](/screens/cgs1-diagnostics-processes.png)
+*Processes sorted by CPU usage.*
+
+</div>
+
 For a broader comparison, see [Local Air and the stock firmware](../compare).

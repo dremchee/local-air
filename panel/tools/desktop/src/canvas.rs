@@ -15,6 +15,8 @@ pub struct Canvas {
     ctx: Context,
     engine: EguiSoftwareRender,
     pub pixels: Vec<Pixel>,
+    /// Retain the hit-test result while the window reuses these pixels.
+    pub pointing: bool,
     events: Vec<Event>,
     background: Color32,
     start: Instant,
@@ -43,6 +45,7 @@ impl Canvas {
             ctx,
             engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
             pixels: Vec::new(),
+            pointing: false,
             events: Vec::new(),
             background: BACKGROUND,
             start: Instant::now(),
@@ -107,6 +110,7 @@ impl Canvas {
                 .frame(Frame::new().fill(ground))
                 .show_inside(ui, &mut contents);
         });
+        self.pointing = out.platform_output.cursor_icon == egui::CursorIcon::PointingHand;
         self.repaint = out
             .viewport_output
             .get(&ViewportId::ROOT)

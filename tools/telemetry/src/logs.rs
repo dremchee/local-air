@@ -4,8 +4,8 @@ use std::collections::HashMap;
 const PAGES: &str = "Sensors Summary Quick Menu History Legend TvocHelp Light Screen AutoOff
 OffTimer Night NightTime Saver SaverTimer Battery Pm25 Language About Diagnostics Plus
 Forecast Iot Automation Update Location PrivateCloud Web MqttInfo Broker Reset Wifi Offset
-Units DateTime true false Overview Sensor Main List Search Results Format Auth Input Host
-Port Suffix Username Password Confirm Name Security Details Error Edit Keyboard ResetCo2
+Units DateTime true false Overview System Processes Sensor Main List Search Results Format Auth Input Host
+Port Suffix Username Password Confirm Name Security Details Error Edit Keyboard Visible ResetCo2
 ResetTvoc Co2Confirm TvocConfirm Busy Kind Restore Journal ClearJournal Installation Navigation
 Pm25Interval Pm25Window Pm25Time Weather Addons AddonMenu Addon AddonInput AddonHome Standard HistoryStandard Temperature Tvoc Zone Review Date Time 0 1 2 3 4";
 const CLOCK_ERRORS: &str =
