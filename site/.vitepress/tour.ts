@@ -10,7 +10,7 @@ export const tour = [
     slug: 'readings', sections: ['details', 'pm25', 'comfort'],
   },
   {
-    slug: 'settings', sections: ['quick-controls', 'settings', 'offsets'],
+    slug: 'settings', sections: ['quick-controls', 'settings', 'home-readings', 'offsets'],
   },
   {
     slug: 'weather', sections: ['weather'],

@@ -57,7 +57,7 @@ Dialogs use consistent placement for actions. The main action is on the right, a
 
 If power fails after the monitor records your confirmation, Local Air completes the reset the next time it starts. Wait for initial setup to appear before reconnecting to Wi-Fi.
 
-### Choose the home readings
+### Choose the home readings {#home-readings}
 
 Open **Settings → Sensors → Home screen** and switch off any readings you want to hide. Keep at least one visible. Tap a small card on the home screen to make it the main reading. The monitor remembers your choices. Hiding a card leaves measurement, history and screensavers unchanged.
 
