@@ -43,7 +43,7 @@ fn label_area(ui: &Ui, id: &str, from: f32, to: f32, baseline: f32) -> Response 
     clickable(ui, rect, Id::new((id, place(ui, from, baseline))))
 }
 
-/// Rounded feedback on values, checkboxes and inline tabs. Headings stay flat.
+/// Rounded feedback on values and checkboxes. Headings and tabs stay flat.
 fn area(ui: &Ui, id: &str, from: f32, to: f32, baseline: f32) -> Response {
     let response = label_area(ui, id, from, to, baseline);
     if response.hovered() {

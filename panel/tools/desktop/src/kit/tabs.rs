@@ -1,16 +1,15 @@
 use super::{
-    area,
     column::divider,
     label_area,
     text::{text, width},
-    theme::{LABEL, LEFT, RIGHT, STRONG, TEXT},
+    theme::{LABEL, LEFT, RIGHT, STRONG},
 };
 use egui::{pos2, vec2, Color32, Rect, Ui};
 
 pub enum TabBar {
     /// Flat tabs spread across the top of the sidebar.
     Navigation,
-    /// Tabs inside a section, with a fixed gap and rounded hover feedback.
+    /// Tabs inside a section, with a fixed gap.
     Inline(f32),
 }
 
@@ -39,15 +38,8 @@ pub fn tabs(
             let line = Rect::from_min_size(pos2(x, bottom - 1.5), vec2(width, 2.));
             ui.painter().rect_filled(line, 0., STRONG);
         }
-        let response = match bar {
-            TabBar::Navigation => label_area(ui, name, x, x + width, baseline),
-            TabBar::Inline(_) => area(ui, name, x, x + width, baseline),
-        };
-        let color = match i == chosen {
-            _ if matches!(bar, TabBar::Inline(_)) && response.hovered() => TEXT,
-            true => STRONG,
-            false => LABEL,
-        };
+        let response = label_area(ui, name, x, x + width, baseline);
+        let color = if i == chosen { STRONG } else { LABEL };
         text(ui, x, baseline, name, color);
         if response.clicked() {
             clicked = Some(i);

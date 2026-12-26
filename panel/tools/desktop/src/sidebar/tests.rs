@@ -183,10 +183,23 @@ fn the_errors_of_a_build_open_in_full() {
     panel.sidebar.open_errors(&panel.log);
     panel.draw_with(info);
     assert_eq!(panel.sidebar.view.unfolded, Some(1));
-    // Back to the journal of the monitor.
+    // Both the active and inactive log tabs keep their appearance on hover.
+    let tabs = 105 * WIDTH as usize..140 * WIDTH as usize;
+    let original = panel.sidebar.canvas.pixels[tabs.clone()].to_vec();
+    for x in [125., 45.] {
+        panel
+            .sidebar
+            .canvas
+            .input(Event::PointerMoved(pos2(x, 120.)));
+        panel.draw_with(info);
+        assert!(panel.sidebar.canvas.pointing);
+        assert!(panel.sidebar.canvas.pixels[tabs.clone()] == original);
+    }
     assert!(panel.sidebar.view.own_log);
     panel.click_with(45., 120., info);
+    panel.draw_with(info);
     assert!(!panel.sidebar.view.own_log);
+    assert!(panel.sidebar.canvas.pixels[tabs] != original);
 }
 
 #[test]
