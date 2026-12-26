@@ -67,7 +67,7 @@ impl Trial {
             motion_us: 0,
             render_us: 0,
             last_motion: None,
-            intervals: Vec::with_capacity(128),
+            intervals: Vec::with_capacity(if installed { 0 } else { 128 }),
         }
     }
 

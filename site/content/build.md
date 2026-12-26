@@ -47,6 +47,8 @@ The firmware includes one display application for Mali-400. It uses the system g
 | ARM collector | `target/armv7-unknown-linux-musleabihf/firmware/air-service` |
 | Mali display | `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
+`make firmware` builds the compact release for USB installation and Wi-Fi updates. For previews, profiling and hardware tests, run `make firmware-full`. The development binaries go in `target/firmware-full/`.
+
 Only `air-service` includes SQLite. The touchscreen asks the service for measurement history when exporting or restoring a backup. Update both programs together.
 
 A new USB installation places both programs in `/data/.local-air/appliance/` under the filenames shown above. A Wi-Fi update preserves the names in the installed manifest, including `local-air` and `air-display` on devices provisioned through v0.2.5.

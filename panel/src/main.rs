@@ -17,6 +17,14 @@ mod device;
 use device::panel;
 mod preview;
 
+// Leave host previews and ARM development binaries intact. With a constant
+// switch the firmware linker can drop the entire development dispatch.
+const DEV_TOOLS: bool = !cfg!(all(
+    feature = "compact-firmware",
+    target_arch = "arm",
+    target_os = "linux"
+));
+
 fn save(dir: &Path, name: &str, pixels: &[Pixel]) -> Result<()> {
     let dest = io::BufWriter::new(fs::File::create_new(dir.join(format!("{name}.png")))?);
     let mut enc = png::Encoder::new(dest, SIDE as u32, SIDE as u32);
@@ -309,14 +317,6 @@ fn main() -> Result<()> {
         air_display::services::backup::recover_backup()?;
         return air_display::wifi_driver::recover_settings();
     }
-    if let [flag, folder] = args.as_slice() {
-        if flag == "--boot-preview" {
-            let mut pixels = vec![[0; 4]; SIDE * SIDE];
-            air_display::ui::render_boot(&mut pixels)?;
-            fs::create_dir_all(folder)?;
-            return save(Path::new(folder), "boot", &pixels);
-        }
-    }
     if let Some((flag, ids)) = args.split_first() {
         if flag == "--station-panel" {
             #[cfg(target_os = "linux")]
@@ -334,6 +334,17 @@ fn main() -> Result<()> {
     #[cfg(target_os = "linux")]
     if args == ["--scanout"] {
         return panel::scanout();
+    }
+    if !DEV_TOOLS {
+        return Err("unsupported display command".into());
+    }
+    if let [flag, folder] = args.as_slice() {
+        if flag == "--boot-preview" {
+            let mut pixels = vec![[0; 4]; SIDE * SIDE];
+            air_display::ui::render_boot(&mut pixels)?;
+            fs::create_dir_all(folder)?;
+            return save(Path::new(folder), "boot", &pixels);
+        }
     }
     #[cfg(target_os = "linux")]
     if args == ["--inspect"] {

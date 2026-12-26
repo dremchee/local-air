@@ -104,10 +104,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         app.maintenance.update = air_display::update::Checker::device();
         app.maintenance.installation.detect();
     }
-    let generation = std::env::var("AIR_DISPLAY_GENERATION")
-        .ok()
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(0);
+    let generation = if DEV_TOOLS {
+        std::env::var("AIR_DISPLAY_GENERATION")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
     let mut system = if full {
         Some(system::System::open(&mut app, station.is_some())?)
     } else {
@@ -126,7 +130,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut input = input::TouchInput::open()?;
     let mut frame_clock = frame::FrameClock::new();
     let report_dir = station.and_then(|_| std::env::current_dir().ok());
-    let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
+    let mut trace = report_dir
+        .as_deref()
+        .filter(|_| DEV_TOOLS)
+        .and_then(trace::Trace::trial);
     let mut background = background::Background::new(outdoor, link_status);
     let start = Instant::now();
     let mut supervisor = supervisor::Supervisor::new(ids, session, dev, generation, start);
@@ -172,7 +179,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             now,
             report_dir.as_deref(),
         );
-        let update = Instant::now();
+        let update = DEV_TOOLS.then(Instant::now);
         if let Some(system) = &mut system {
             redraw |= system.update(&mut app, &mut ui, start, &samples.time)?;
         }
@@ -199,7 +206,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             redraw |= addon.pump(&mut app);
         }
         redraw |= frame_clock.preparation_due();
-        trial.controls_time(update.elapsed());
+        if let Some(update) = update {
+            trial.controls_time(update.elapsed());
+        }
         let due = station.is_some() && system.as_ref().is_some_and(|s| s.due(start.elapsed()));
         let animate = frame_clock.animate(&mut app, &ui, &lcd, start, due, redraw);
         if !lcd.held() && (redraw || animate) {
@@ -211,26 +220,31 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 boot_reason = reason;
                 break;
             }
-            if let Some(trace) = &mut trace {
-                trace.record(&app, start);
+            if DEV_TOOLS {
+                if let Some(trace) = &mut trace {
+                    trace.record(&app, start);
+                }
             }
             frame_clock.pace(&app, frame.started);
-            let frames = lcd.frames();
-            trial.frame(
-                &app,
-                frames,
-                frame.started,
-                frame.elapsed,
-                animate,
-                touch.new_touch,
-            );
+            if DEV_TOOLS {
+                trial.frame(
+                    &app,
+                    lcd.frames(),
+                    frame.started,
+                    frame.elapsed,
+                    animate,
+                    touch.new_touch,
+                );
+            }
             if let Some(reason) =
                 supervisor.first_frame(&output, &app, &ui, &mut lcd, &samples, &mut wifi)?
             {
                 boot_reason = reason;
                 break;
             }
-            trial.capture(&output, &app, &mut pixels, frames, samples.snapshot())?;
+            if DEV_TOOLS {
+                trial.capture(&output, &app, &mut pixels, lcd.frames(), samples.snapshot())?;
+            }
         }
         if let Some(reason) =
             supervisor.heartbeat(now, &output, &app, &ui, &mut lcd, &samples, &mut wifi)?
@@ -242,17 +256,19 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             boot_reason = "display-restart";
             break;
         }
-        trial.settle(&app, lcd.frames(), redraw, animate);
-        trial.report(
-            &output,
-            &app,
-            &mut lcd,
-            system.as_ref(),
-            &mut samples,
-            &input,
-        )?;
-        if dev && !lcd.held() && touch.idle && !redraw && !animate && !app.touching() {
-            trial.check_scanout(&output, &app, &mut pixels)?;
+        if DEV_TOOLS {
+            trial.settle(&app, lcd.frames(), redraw, animate);
+            trial.report(
+                &output,
+                &app,
+                &mut lcd,
+                system.as_ref(),
+                &mut samples,
+                &input,
+            )?;
+            if dev && !lcd.held() && touch.idle && !redraw && !animate && !app.touching() {
+                trial.check_scanout(&output, &app, &mut pixels)?;
+            }
         }
         if frame_clock.wait_while_active(&app, &ui, &lcd, station.is_some(), redraw, animate) {
             continue;
@@ -294,5 +310,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         boot::end(boot_reason, frames, actions, begin);
         return Ok(());
     }
-    trial.end(frames, input.releases)
+    if DEV_TOOLS {
+        trial.end(frames, input.releases)?;
+    }
+    Ok(())
 }

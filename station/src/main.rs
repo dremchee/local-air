@@ -21,7 +21,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const HELP: &str =
+// Keep simulation and hardware trials in desktop and development builds.
+const DEV_TOOLS: bool = !cfg!(all(
+    feature = "compact-firmware",
+    target_arch = "arm",
+    target_os = "linux"
+));
+
+const HELP: &str = if DEV_TOOLS {
     "air-service --setup-station | --device-history [24h|30d] | --station (dedicated CGS1 only)
 air-service --appliance (CGS1 boot launcher only, panel and station on localhost:18787)
 air-service --wifi-status | --supervise (same network options as --station)
@@ -42,7 +49,11 @@ air-service --simulate [--scenario warm|cold|restart|faults|power|reset|day] [--
     OR --history 24h|30d (last saved window)
 
 Read-only HTTP on 127.0.0.1: GET /v1/state, /v1/settings, /v1/history/{24h,30d}, /health
---port 0 picks a free port. --duration is real time. MQTT is opt-in. Simulation is loopback only. Simulation never connects to physical sensors.";
+--port 0 picks a free port. --duration is real time. MQTT is opt-in. Simulation is loopback only. Simulation never connects to physical sensors."
+} else {
+    "air-service --setup-station | --device-history [24h|30d] | --wifi-status
+air-service --appliance | --appliance-pm25-off | --station | --supervise (CGS1 only)"
+};
 
 struct Options {
     scenario: Option<Scenario>,
@@ -292,21 +303,23 @@ fn main() -> ExitCode {
                 | "--supervise"
                 | "--appliance"
                 | "--wifi-status"
-                | "--station-handoff"
-                | "--dev-handoff"
-                | "--battery-check"
                 | "--appliance-pm25-off"
-                | "--pm25-cleanup"
                 | "--device-history"
-                | "--observe"
-                | "--probe-co2"
-                | "--probe-co2-handoff"
-                | "--record-handoff"
-        )
+        ) || DEV_TOOLS
+            && matches!(
+                s.as_str(),
+                "--station-handoff"
+                    | "--dev-handoff"
+                    | "--battery-check"
+                    | "--pm25-cleanup"
+                    | "--observe"
+                    | "--probe-co2"
+                    | "--probe-co2-handoff"
+                    | "--record-handoff"
+            )
     }) {
         let args: Vec<_> = args.collect();
         let result = match args.as_slice() {
-            [flag] if flag == "--battery-check" => air_service::live::battery_preflight(),
             [flag] if flag == "--setup-station" => air_service::live::setup(),
             [flag, w] if flag == "--device-history" && w == "24h" => {
                 air_service::live::window(Window::Day)
@@ -348,6 +361,9 @@ fn main() -> ExitCode {
                 journal("station");
                 physical::run(None, duration, opts, false)
             }
+            [flag] if flag == "--appliance-pm25-off" => air_service::live::appliance_pm25_off(),
+            _ if !DEV_TOOLS => return ExitCode::from(2),
+            [flag] if flag == "--battery-check" => air_service::live::battery_preflight(),
             [flag, wd, wt, app, at, key, secs, opts @ ..]
                 if matches!(flag.as_str(), "--record-handoff" | "--station-handoff")
                     && key == "--duration" =>
@@ -374,7 +390,6 @@ fn main() -> ExitCode {
                     .expect("fixed loopback options");
                 physical::run(Some([wd, wt, app, at]), None, opts, false)
             }
-            [flag] if flag == "--appliance-pm25-off" => air_service::live::appliance_pm25_off(),
             [flag, wd, wt, app, at] if flag == "--pm25-cleanup" => {
                 air_service::live::pm25_cleanup([wd, wt, app, at])
             }
@@ -406,6 +421,10 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if !DEV_TOOLS {
+        eprintln!("{HELP}");
+        return ExitCode::from(2);
     }
     let options = match parse(args) {
         Ok(o) => o,

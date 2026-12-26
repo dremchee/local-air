@@ -47,6 +47,8 @@ make firmware
 | Сборщик датчиков для ARM | `target/armv7-unknown-linux-musleabihf/firmware/air-service` |
 | Панель с Mali | `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
+Команда `make firmware` собирает компактную версию для установки по USB и обновления по Wi-Fi. Для предпросмотра, профилирования и проверки датчиков используйте `make firmware-full`. Файлы для разработки появятся в `target/firmware-full/`.
+
 SQLite входит только в `air-service`. При создании и восстановлении резервной копии приложение экрана обращается за историей к этой службе. Обновляйте обе программы вместе.
 
 При новой установке по USB обе программы попадают в `/data/.local-air/appliance/` под именами из таблицы. Обновление по Wi-Fi сохраняет имена из установленного манифеста. Для установок до v0.2.5 включительно это `local-air` и `air-display`.

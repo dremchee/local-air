@@ -13,7 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 # Cargo records local path suffixes in {p}. Keep only crate name/version and
 # the declared license. This is a dependency inventory, not a license grant.
 panel_target=armv7-unknown-linux-gnueabihf
-panel_features=device-assets
+panel_features=device-assets,compact-firmware
 tree() {
     cargo tree --locked --edges normal --prefix none --format '{p}|{l}' "$@"
 }
@@ -22,7 +22,7 @@ host=$(rustc -vV | sed -n 's/^host: //p')
     if [ "${2:-}" = simulator ]; then
         tree --manifest-path panel/tools/desktop/Cargo.toml --target "$host"
     else
-        tree --manifest-path station/Cargo.toml --target armv7-unknown-linux-musleabihf
+        tree --manifest-path station/Cargo.toml --target armv7-unknown-linux-musleabihf --features compact-firmware
         tree --manifest-path panel/Cargo.toml --target "$panel_target" --features "$panel_features"
         tree --manifest-path tools/appliance/Cargo.toml
     fi

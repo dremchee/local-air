@@ -10,6 +10,22 @@ To build from a fresh clone, follow the [installer build instructions](../INSTAL
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 
+### Release and development firmware
+
+Run these commands from the project root to compare two ARM builds with the same firmware profile and artwork.
+
+```sh
+make firmware
+make firmware-full
+sh tools/tests/compact.sh
+```
+
+`make firmware` enables `compact-firmware` for both Linux ARM programs. USB installation and release packaging use this pair. For previews, benchmarks, hardware probes and temporary USB trials, run `make firmware-full`. It writes both programs under `target/firmware-full/` so they cannot overwrite the release binaries. Host builds keep the development commands.
+
+The compact display drops preview and profiling commands, development sessions, trial screenshots and the temporary page trace. It keeps `--scanout`, the installed panel heartbeat and settings recovery. The compact service drops simulation, sensor probes and development handoffs. It keeps station setup, the collector, history, archive recovery and the PM2.5 shutdown guard. The owner can still enable the diagnostic journal from the display and download it from the web panel.
+
+The [comparison script](../tools/tests/compact.sh) checks command and report markers in the binaries, builds a temporary WebUSB plan and reports byte counts. On a CGS1, both compact executables also reported the expected layout from tmpfs. The display read the live scanout and rejected development commands. The service rejected simulation. Boot, OTA and live collection with this pair still need an installation test.
+
 ### History and backups
 
 Only the ARM collector links SQLite. The display requests charts over the existing local HTTP API. For [backups](OTA.md#backup), it starts the installed service with `--archive-v1` and passes a private socket. This also works during startup recovery before HTTP is available. USB, OTA and rollback still use the same pair of executables. Update both together. A trial display paired with an older service cannot export or restore history.

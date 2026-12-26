@@ -6,6 +6,10 @@ edition = "2021"
 publish = false
 license = "GPL-3.0-or-later"
 
+[features]
+# Omit development commands in the installed ARM programs.
+compact-firmware = []
+
 [dependencies]
 archive-backup = { path = "../services/archive-backup", features = ["storage"] }
 air-wifi = { path = "../services/wifi" }

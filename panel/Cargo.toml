@@ -62,6 +62,8 @@ features = ["std"]
 # Host-only joint replay. No sensor backend in the default panel.
 [features]
 default = ["packed-art"]
+# Omit development commands in the installed ARM programs.
+compact-firmware = []
 # Read fonts from the monitor. Artwork is shared with the host.
 device-assets = []
 # Pre-render SVGs on the build host. Disable default features for the SVG reference build.

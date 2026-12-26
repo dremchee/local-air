@@ -58,7 +58,10 @@ impl<'a> Supervisor<'a> {
             } else if guard(self.ids).is_err() {
                 return Ok(ControlFlow::Break("deadline"));
             }
-            if let Some(system) = system.as_deref_mut().filter(|_| self.dev) {
+            if let Some(system) = system
+                .as_deref_mut()
+                .filter(|_| crate::DEV_TOOLS && self.dev)
+            {
                 if Path::new("screen.check").is_file() && fs::remove_file("screen.check").is_ok() {
                     let report = if app.touching() || app.screen.mode != Mode::Active {
                         "BUSY wake the screen and release your finger".to_owned()
@@ -73,7 +76,8 @@ impl<'a> Supervisor<'a> {
             }
             // exec keeps the PID and start time checked by the independent monitor.
             // The host publishes a verified binary with an atomic rename.
-            if self.dev
+            if crate::DEV_TOOLS
+                && self.dev
                 && !app.touching()
                 && !wifi.busy()
                 && app.power == air_display::system::Power::Closed

@@ -47,6 +47,7 @@ jobs:
           test ! -e panel/private
           (cd panel && npm ci)
           make firmware
+          sh tools/tests/compact.sh --release-only
       - name: Build the signer and the notices
         run: |
           # The notices include the license page of the standard library.
