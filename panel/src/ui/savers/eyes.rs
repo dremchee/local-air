@@ -1,7 +1,8 @@
-//! Sample the moving eyelids on a stationary halftone grid.
+//! Monochrome eyes on a stationary light matrix.
 use super::*;
 use air_offsets::{bands, CO2, PM25, TVOC};
 mod activity;
+mod grid;
 mod light;
 use crate::app::forecast::data::Sky;
 use activity::{Activity, Change};
@@ -9,6 +10,7 @@ use light::{Reaction, Shadow};
 
 #[derive(Default)]
 pub(super) struct Face {
+    grid: std::cell::RefCell<grid::Grid>,
     start: Option<Duration>,
     last: Duration,
     shadow: Shadow,
@@ -136,7 +138,8 @@ impl Face {
     fn paint(&self, p: &Painter, level: f32, header: f32, glance: Option<(Change, f32)>) {
         let shift = 60. * header;
         let opening = ramp((level - 0.20) / 0.80);
-        let dot_size = ramp(level / 0.60);
+        let mut grid = self.grid.borrow_mut();
+        grid.clear();
         let t = self
             .last
             .saturating_sub(self.start.unwrap_or_default())
@@ -206,27 +209,43 @@ impl Face {
                 .max(1. - opening);
             let smile = joy * (1. - wink);
             let asym = interest * s;
-            let offset = vec2(143. * s, asym * 15. + 8. * x.abs() * x * s + s * 22. * wary);
-            let eye = center + rotate * (offset * 1.01);
-            let angle = tilt + s * (tired * 0.16 + 0.038 * joy - 0.29 * squint - 0.13 * wary);
-            let w = 91. * (1. + 0.07 * asym + 0.1 * joy - 0.045 * x * s);
-            let height = 115.
-                * (1. - 0.18 * asym + 0.02 * breath + 0.14 * focus - 0.68 * tired)
+            let offset = vec2(138. * s, asym * 6. + s * 20. * wary);
+            let eye = center + offset;
+            let angle = tilt + s * (tired * 0.16 - 0.024 - 0.29 * squint - 0.13 * wary);
+            let scale = if s > 0. { 0.89 } else { 1. };
+            let open = (1. - closed) * (1. - smile);
+            let w = 93. + open * ((102. - 2. * asym + 2. * breath) * scale - 93.);
+            let height = 128.
+                * scale
+                * (1. - 0.055 * asym + 0.02 * breath + 0.14 * focus - 0.68 * tired)
                 * (1. - 0.66 * squint)
                 * (1. - 0.32 * wary * s);
-            let h = 14. + (1. - closed) * ((height.max(24.) - 14.) * (1. - smile) + smile * 18.);
-            let curve = 54. * smile * (1. - closed) - 29. * (closed + tired) + 28. * squint;
+            let h = 17. + open * (height.max(24.) - 17.);
+            let curve = 52. * smile + 34. * wink - 34. * sleep - 29. * tired + 28. * squint;
             let inverse = egui::emath::Rot2::from_angle(-angle);
-            let r = w.min(h) * 0.6;
-            // Reject cells outside the rotated lid before evaluating the
-            // distance field. The padding includes the soft edge and scale.
+            let r = w.min(h) * 0.72;
             let bounds =
                 (inverse * vec2(w, 0.)).abs() + (inverse * vec2(0., h + curve.abs())).abs();
-            dots(p, eye, bounds * 1.01 + vec2(10., 10.), dot_size, |delta| {
-                let v = inverse * delta / 1.01;
-                let x = v.x.abs() - w + r;
-                let y = (v.y - curve * ((v.x / w).powi(2) - 0.42)).abs() - h + r;
-                vec2(x.max(0.), y.max(0.)).length() + x.max(y).min(0.) - r
+            let pupil = vec2(56., 76.)
+                * (scale * ramp(open / 0.66))
+                * (1. - 0.62 * tired)
+                * (1. - 0.58 * squint)
+                * (1. - 0.32 * wary);
+            let gaze = vec2(41. * x - s * 5., 54. * y - 4. + 3. * breath);
+            let room = (vec2(w, h) - pupil - vec2(10., 10.)).max(vec2(1., 1.));
+            let gaze = gaze / (gaze / room).length().max(1.);
+            grid.stamp(eye, bounds, |delta| {
+                let v = inverse * delta;
+                let dx = v.x.abs() - w + r;
+                let dy = (v.y - curve * ((v.x / w).powi(2) - 0.42)).abs() - h + r;
+                let lid = vec2(dx.max(0.), dy.max(0.)).length() + dx.max(dy).min(0.) - r;
+                if pupil.x < 1. || lid > 8. {
+                    return lid;
+                }
+                let local = v - gaze;
+                let hole = (1. - (local / pupil).length()) * pupil.x;
+                let glint = ((local / pupil + vec2(0.22, 0.32)) * vec2(1., 1.36)).length();
+                lid.max(hole.min((glint - 0.34) * pupil.x))
             });
             if joy > 0.05 {
                 let lift = (t * 4. + s).sin();
@@ -235,52 +254,19 @@ impl Face {
                     (58., -137. - 6. * lift, 18.),
                 ] {
                     let star = eye + rotate * vec2(s * dx, dy);
-                    dots(p, star, egui::Vec2::splat(size + 8.), dot_size, |v| {
+                    grid.stamp(star, egui::Vec2::splat(size), |v| {
                         v.x.abs().max(v.y.abs()) + 2. * v.x.abs().min(v.y.abs()) - size * joy
                     });
                 }
             }
         }
         if sleep > 0.5 {
-            // Two small dotted Zs rise and fall with the resting lids.
-            for (x, y, step) in [(520., 230., 9.), (584., 165., 13.)] {
-                let origin = pos2(x, y + shift + breath * step * 0.6);
-                for i in 0..5 {
-                    for j in 0..5 {
-                        if j == 0 || j == 4 || i + j == 4 {
-                            let point = origin + vec2(i as f32, j as f32) * step;
-                            p.circle_filled(
-                                point,
-                                step * 0.34 * dot_size * ramp(2. * sleep - 1.),
-                                WHITE,
-                            );
-                        }
-                    }
-                }
+            let brightness = ramp(2. * sleep - 1.);
+            for (x, y, width) in [(466., 250., 4), (555., 160., 5)] {
+                grid.sleep_mark(pos2(x, y + shift + breath * 7.), width, brightness);
             }
         }
-    }
-}
-
-// Approximate a 4 px blur in distance space. Coverage controls area alone.
-fn dots(
-    p: &Painter,
-    center: Pos2,
-    extent: egui::Vec2,
-    scale: f32,
-    distance: impl Fn(egui::Vec2) -> f32,
-) {
-    let cells = |c: f32, extent: f32| {
-        ((c - extent) / 20.).ceil() as i32..=((c + extent) / 20.).floor() as i32
-    };
-    for j in cells(center.y, extent.y) {
-        for i in cells(center.x, extent.x) {
-            let point = pos2(i as f32 * 20., j as f32 * 20.);
-            let radius = 6.65 * scale * ramp(0.5 - distance(point - center) / 16.).sqrt();
-            if radius >= 0.5 {
-                p.circle_filled(point, radius, WHITE);
-            }
-        }
+        grid.paint(p, self.last, level, header);
     }
 }
 

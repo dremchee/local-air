@@ -106,7 +106,10 @@ fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     assert!(ui.egui.saver_animating(&ui.app));
-    assert!(pixels[..150 * SIDE].iter().all(|p| p[..3] == [0; 3]));
+    // Only the unlit matrix is visible in the empty header.
+    let top = &pixels[..150 * SIDE];
+    assert!(top.iter().all(|p| p[..3].iter().all(|&v| v <= 15)));
+    assert!(top.iter().any(|p| p[0] == 15));
     let initial = pixels.clone();
     for (i, lux) in [7, 7, 7, 4, 4, 4].into_iter().enumerate() {
         let now = SAMPLE * i as u32;
