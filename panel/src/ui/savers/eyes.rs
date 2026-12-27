@@ -94,7 +94,7 @@ impl Face {
             values,
             prefs.units.china,
             self.weather.filter(|_| options.changes),
-            options.sleep,
+            options,
         );
     }
 
@@ -104,7 +104,7 @@ impl Face {
         values: [Option<f64>; 5],
         china: bool,
         weather: Option<(Sky, i16)>,
-        delay: screen::options::Sleep,
+        options: &screen::options::Options,
     ) {
         let mix = if self.start.is_none() {
             self.start = Some(now);
@@ -112,10 +112,7 @@ impl Face {
         } else {
             1. - (-4. * now.saturating_sub(self.last).as_secs_f32()).exp()
         };
-        self.activity
-            .advance(self.start.unwrap_or(now), self.last, now, delay);
         self.activity.observe(now, values, weather);
-        self.last = now;
         let ease = |v: &mut f32, i: usize, low: f64, span: f64| {
             let target = ((values[i].unwrap_or(low) - low) / span).clamp(0., 1.);
             *v += (target as f32 - *v) * mix;
@@ -133,13 +130,25 @@ impl Face {
             None => self.elevated = false,
             _ => {}
         }
+        self.activity.advance(
+            self.start.unwrap_or(now),
+            self.last,
+            now,
+            options,
+            self.greeting,
+        );
+        self.last = now;
     }
 
-    fn paint(&self, p: &Painter, level: f32, header: f32, glance: Option<(Change, f32)>) {
+    fn draw_eyes(
+        &self,
+        grid: &mut grid::Grid,
+        level: f32,
+        header: f32,
+        glance: Option<(Change, f32)>,
+    ) {
         let shift = 60. * header;
         let opening = ramp((level - 0.20) / 0.80);
-        let mut grid = self.grid.borrow_mut();
-        grid.clear();
         let t = self
             .last
             .saturating_sub(self.start.unwrap_or_default())
@@ -251,7 +260,6 @@ impl Face {
                 grid.sleep_mark(pos2(x, y + shift + breath * 7.), width, brightness);
             }
         }
-        grid.paint(p, self.last, level, header);
     }
 }
 
@@ -322,60 +330,135 @@ impl Egui {
         use screen::options::Clock;
         let prefs = &app.screen.prefs;
         let options = &prefs.saver_options;
+        let local = self.display_time(app);
         let clock_alpha = match options.clock {
-            _ if app.screen.clock_unavailable => 0.,
+            _ if local.is_none() => 0.,
             Clock::Never => 0.,
             Clock::Always => 1.,
             Clock::Wake => face
                 .activity
                 .header(face.start.unwrap_or(face.last), face.last),
         };
+        let mix = if local.is_some() {
+            face.activity.clock_mix
+        } else {
+            0.
+        };
+        let eyes = 1. - ramp(mix / 0.6);
+        let digits = ramp((mix - 0.4) / 0.6);
         let glance = face.activity.glance(face.last);
-        let reading = options.visible_reading(prefs).and_then(|default| {
-            let sensor = match glance {
-                Some((Change::Room(i), _))
-                    if !prefs.hidden_cards[i] && app.station.values[i].value.is_some() =>
-                {
-                    i
-                }
-                _ => default,
-            };
-            let (_, value, unit) = app.readings().nth(sensor)?;
-            Some((sensor, value?, unit))
-        });
+        let reading = options
+            .visible_reading(prefs)
+            .filter(|_| eyes > 0.)
+            .and_then(|default| {
+                let sensor = match glance {
+                    Some((Change::Room(i), _))
+                        if !prefs.hidden_cards[i] && app.station.values[i].value.is_some() =>
+                    {
+                        i
+                    }
+                    _ => default,
+                };
+                let (_, value, unit) = app.readings().nth(sensor)?;
+                Some((sensor, value?, unit))
+            });
         // Only a visible header needs space. Follow the clock fade when it is alone.
         let header = if face.weather.is_some() || reading.is_some() {
             1.
         } else {
             clock_alpha
         };
-        face.paint(p, level, header, glance);
+        let mut grid = face.grid.borrow_mut();
+        grid.clear();
+        if eyes > 0. {
+            face.draw_eyes(&mut grid, level, header, glance);
+        }
+        let sleeping = local.filter(|_| mix > 0.);
+        if let Some(now) = sleeping {
+            let time = flip_values(
+                u32::from(now.hour()) * 3600 + u32::from(now.minute()) * 60,
+                prefs.clock.h24,
+            );
+            grid.clock(time, eyes, digits, options.date || !prefs.clock.h24);
+        }
+        grid.paint(p, face.last, level, header * eyes);
         let painter = |opacity| {
             let mut section = p.clone();
             section.multiply_opacity(level * opacity);
             section
         };
         let y = 76.;
-        if clock_alpha > 0. {
-            let p = painter(clock_alpha);
-            let clock = self.header_clock(app);
-            let font = widgets::fit_font(&p, &clock, 64., 256.);
-            p.text(pos2(360., y), Align2::CENTER_CENTER, clock, font, WHITE);
+        if let Some(now) = local.filter(|_| clock_alpha > 0.) {
+            let mut caption = String::new();
+            if options.date {
+                let day = prefs
+                    .locale
+                    .weekday(now.weekday().number_days_from_monday() as usize);
+                caption = format!("{day}  {}", prefs.locale.date(now, false));
+            }
+            if eyes > 0. {
+                let p = painter(clock_alpha * eyes);
+                let clock = prefs
+                    .clock
+                    .localized_time(prefs.locale, now.hour(), now.minute());
+                let font = widgets::fit_font(&p, &clock, 64., 256.);
+                p.text(pos2(360., y), Align2::CENTER_CENTER, clock, font, WHITE);
+                if options.date {
+                    text(
+                        &p,
+                        pos2(360., y + 52.),
+                        &caption,
+                        24.,
+                        color::variant::MUTED_SAVER,
+                    );
+                }
+            }
+            if digits > 0. {
+                if !prefs.clock.h24 {
+                    if options.date {
+                        caption.push_str("   ");
+                    }
+                    caption.push_str(prefs.locale.text(if now.hour() < 12 {
+                        Key::Am
+                    } else {
+                        Key::Pm
+                    }));
+                }
+                if !caption.is_empty() {
+                    text(
+                        &painter(digits),
+                        pos2(360., 510.),
+                        &caption,
+                        44.,
+                        color::variant::MUTED_SAVER,
+                    );
+                }
+            }
+        }
+        if eyes == 0. {
+            return;
         }
         if let Some((sky, temp)) = face.weather {
-            let p = painter(1.);
+            let p = painter(eyes);
             forecast::sky::draw(&p, pos2(64., y), 68, sky);
             let temp = forecast::view::temperature(prefs, temp);
             let font = widgets::fit_font(&p, &temp, 36., 110.);
             p.text(pos2(108., y), Align2::LEFT_CENTER, temp, font, WHITE);
         }
         if let Some((sensor, value, unit)) = reading {
-            let p = painter(1.);
+            let p = painter(eyes);
             self.reading_icon(app, &p, pos2(527., y), sensor);
-            sensor_label(prefs.locale, &p, pos2(626., 56.), sensor);
+            let left = 560.;
+            sensor_label_at(
+                prefs.locale,
+                &p,
+                pos2(left, 56.),
+                Align2::LEFT_CENTER,
+                sensor,
+            );
             let reading = format!("{value} {unit}");
             let font = widgets::fit_font(&p, &reading, 30., 132.);
-            p.text(pos2(626., 91.), Align2::CENTER_CENTER, reading, font, WHITE);
+            p.text(pos2(left, 91.), Align2::LEFT_CENTER, reading, font, WHITE);
         }
     }
 }

@@ -123,3 +123,95 @@ fn saver_style_scrolls_to_addons_and_hides_builtin_controls() {
     tap(&mut app, 360., 360.);
     assert_eq!(app.navigation.page, Page::Saver);
 }
+
+#[test]
+fn date_follows_clock_visibility_and_survives_profile_reload() {
+    let mut app = App::default();
+    app.navigation.page = Page::SaverOptions(View::Clock);
+    assert!(!app.screen.prefs.saver_options.date);
+    for (sec, y, count) in [(1, 460., 6), (2, 360., 3), (3, 260., 4)] {
+        let now = std::time::Duration::from_secs(sec);
+        for down in [true, false] {
+            app.input_at(Pointer::button(610., y, down), now);
+        }
+        assert!(app.screen.prefs.saver_options.date);
+        assert_eq!(list(View::Clock, &app.screen.prefs).items.len(), count);
+        if sec > 1 {
+            assert!(app.navigation.motion.rows().moving(now));
+        }
+    }
+    let saved = serde_json::to_value(app.screen.prefs).unwrap();
+    let prefs: Preferences = serde_json::from_value(saved).unwrap();
+    assert!(prefs.saver_options.date);
+    assert_eq!(prefs.saver_options.clock, Clock::Wake);
+}
+
+#[test]
+fn full_clock_timer_returns_to_clock_and_keeps_its_choice_when_hidden() {
+    let mut app = App::default();
+    let clock = Page::SaverOptions(View::Clock);
+    app.navigation.page = clock;
+    let visible = |app: &App| {
+        list(View::Clock, &app.screen.prefs)
+            .items
+            .iter()
+            .any(|row| row.action == Some(Action::Open(View::FullClock)))
+    };
+    assert!(visible(&app));
+    assert_eq!(
+        app.screen.prefs.saver_options.full_clock_delay.seconds(),
+        Some(15)
+    );
+    tap(&mut app, 180., 560.);
+    assert_eq!(app.navigation.page, Page::SaverOptions(View::FullClock));
+    for (y, seconds) in [
+        (160., Some(5)),
+        (260., Some(15)),
+        (360., Some(30)),
+        (460., Some(60)),
+        (560., None),
+    ] {
+        tap(&mut app, 180., y);
+        let prefs = app.screen.prefs;
+        let saved = serde_json::to_value(prefs).unwrap();
+        let restored: Preferences = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.saver_options.full_clock_delay.seconds(), seconds);
+        assert_eq!(restored.saver_options.clock, Clock::Always);
+    }
+    tap(&mut app, 60., 60.);
+    assert_eq!(app.navigation.page, clock);
+    assert!(visible(&app));
+    for (y, enabled) in [(260., false), (360., false), (160., true)] {
+        tap(&mut app, 180., y);
+        assert_eq!(visible(&app), enabled);
+    }
+    assert_eq!(
+        app.screen.prefs.saver_options.full_clock_delay,
+        FullClockDelay::Never
+    );
+    app.screen.prefs.saver_options.sleep = Sleep::Never;
+    assert!(!visible(&app));
+}
+
+#[test]
+fn full_clock_hint_follows_the_link_and_reflects_the_selected_delay() {
+    let mut prefs = Preferences::default();
+    for (delay, key) in [
+        (FullClockDelay::FifteenSeconds, Key::SaverAfterSleep),
+        (FullClockDelay::Never, Key::SaverSmallClock),
+    ] {
+        prefs.saver_options.full_clock_delay = delay;
+        let rows = list(View::Clock, &prefs).items;
+        assert_eq!(rows[4].action, Some(Action::Open(View::FullClock)));
+        assert_eq!(rows[5].action, None);
+        assert!(
+            matches!(&rows[5].line, Line::Paragraph { text, .. } if text == prefs.locale.text(key))
+        );
+    }
+    prefs.saver_options.sleep = Sleep::Never;
+    assert_eq!(list(View::Clock, &prefs).items.len(), 4);
+    assert!(list(View::FullClock, &prefs)
+        .items
+        .iter()
+        .all(|item| matches!(item.line, Line::Choice { .. })));
+}

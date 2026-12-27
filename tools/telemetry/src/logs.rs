@@ -2,7 +2,7 @@
 use super::*;
 use std::collections::HashMap;
 const PAGES: &str = "Sensors Summary Quick Menu History Legend TvocHelp Light Screen AutoOff
-OffTimer Night NightTime Saver SaverTimer SaverStyle SaverOptions Eyes Analog Flip Clock Reading Sleep
+OffTimer Night NightTime Saver SaverTimer SaverStyle SaverOptions Eyes Analog Flip Clock FullClock Reading Sleep
 Battery Pm25 Language About Diagnostics Plus
 Forecast Iot Automation Update Location PrivateCloud Web MqttInfo Broker Reset Wifi Offset
 Units DateTime true false Overview System Processes Sensor Main List Search Results Format Auth Input Host
@@ -390,6 +390,10 @@ mod tests {
         }
         assert_eq!(page_name("Addon(0)"), "Addon(0)");
         assert_eq!(page_name("SaverOptions(Eyes)"), "SaverOptions(Eyes)");
+        assert_eq!(
+            page_name("SaverOptions(FullClock)"),
+            "SaverOptions(FullClock)"
+        );
         assert_eq!(page_name("SaverOptions(Unknown)"), "?");
         assert_eq!(page_name("home-network"), "?");
     }

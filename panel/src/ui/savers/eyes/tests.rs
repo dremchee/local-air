@@ -95,6 +95,24 @@ fn clock_stays_centered_with_or_without_weather() {
 }
 
 #[test]
+fn header_fades_the_gaps_without_darkening_unlit_tiles() {
+    let mut ui = Preview::new().unwrap();
+    ui.app
+        .observe(&crate::app::forecast::tests::state())
+        .unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.render(&mut frame).unwrap();
+    // Sample the left margin, clear of the weather and the moving eyes.
+    let gap = |y: usize| frame[y * SIDE][0];
+    let tile = |y: usize| frame[y * SIDE + 7];
+    assert_eq!(frame[7 * SIDE], tile(247));
+    assert_eq!(tile(157), tile(247));
+    assert!(gap(7) > gap(157) && gap(157) > gap(247));
+}
+
+#[test]
 fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.select_saver(screen::EYES);
@@ -139,14 +157,14 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
     readings[CO2] = Some(3000.);
     readings[PM25] = Some(35.);
     readings[TVOC] = Some(1250.);
-    face.update(Duration::ZERO, readings, true, None, Default::default());
+    face.update(Duration::ZERO, readings, true, None, &Default::default());
     assert_eq!((face.tired, face.squint, face.wary), (1., 0., 1.));
     face.update(
         Duration::from_secs(1),
         readings,
         false,
         None,
-        Default::default(),
+        &Default::default(),
     );
     assert!(face.squint > 0.3);
     face.update(
@@ -154,7 +172,7 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
         [None; 5],
         false,
         None,
-        Default::default(),
+        &Default::default(),
     );
     assert!(face.tired.max(face.wary).max(face.squint) < 0.01);
     readings[CO2] = Some(900.);
@@ -163,7 +181,7 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
         readings,
         false,
         None,
-        Default::default(),
+        &Default::default(),
     );
     assert!(face.greeting.is_none());
     readings[CO2] = Some(1500.);
@@ -172,7 +190,7 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
         readings,
         false,
         None,
-        Default::default(),
+        &Default::default(),
     );
     readings[CO2] = Some(900.);
     face.update(
@@ -180,7 +198,7 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
         readings,
         false,
         None,
-        Default::default(),
+        &Default::default(),
     );
     face.greet(Duration::from_secs(7));
     assert_eq!(face.greeting, Some(Duration::from_secs(6)));
@@ -247,17 +265,17 @@ fn sleep_is_relative_to_entry_and_a_shadow_starts_another_minute() {
         (59, 0.5, 0.),
         (60, 1., 0.),
     ] {
-        face.update(at(sec), [None; 5], false, None, Default::default());
+        face.update(at(sec), [None; 5], false, None, &Default::default());
         assert_eq!(face.activity.sleep(), sleep);
         assert_eq!(face.activity.header(start, at(sec)), header);
     }
     for i in 0..6 {
         let now = at(61) + SAMPLE * i;
         face.poll_light(now, || Some(if i < 3 { 10 } else { 3 }));
-        face.update(now, [None; 5], false, None, Default::default());
+        face.update(now, [None; 5], false, None, &Default::default());
     }
     for (sec, sleep, header) in [(63, 0., 1.), (69, 0., 0.), (120, 0., 0.), (122, 1., 0.)] {
-        face.update(at(sec), [None; 5], false, None, Default::default());
+        face.update(at(sec), [None; 5], false, None, &Default::default());
         assert_eq!(face.activity.sleep(), sleep);
         assert_eq!(face.activity.header(start, at(sec)), header);
     }
@@ -338,6 +356,12 @@ fn header_keeps_weather_clock_and_available_co2_even_during_sleep() {
         ui.render(&mut pixels).unwrap();
         assert_eq!(lit(&pixels), !hidden);
     }
+    let first_lit = |rows: std::ops::Range<usize>| {
+        (555..700)
+            .find(|&x| rows.clone().any(|y| pixels[y * SIDE + x][0] > 64))
+            .unwrap()
+    };
+    assert!(first_lit(40..70).abs_diff(first_lit(76..110)) <= 2);
     let top = pixels[..150 * SIDE].to_owned();
     for seconds in [8, 61] {
         ui.app.tick_ui(Duration::from_secs(seconds));
@@ -452,4 +476,128 @@ fn each_reading_has_an_icon_clear_of_the_clock_and_value() {
         assert!(lit(560..700, &frame));
         assert!(!lit(700..SIDE, &frame));
     }
+}
+
+#[test]
+fn full_clock_waits_for_quiet_sleep_and_yields_to_glances_and_shadows() {
+    let mut face = Face::default();
+    let mut values = [None; 5];
+    let mut step = |ms, co2| {
+        values[CO2] = Some(co2);
+        face.update(
+            Duration::from_millis(ms),
+            values,
+            false,
+            None,
+            &Default::default(),
+        );
+        face.activity.clock_mix
+    };
+    assert_eq!(step(0, 750.), 0.);
+    assert_eq!(step(75_000, 750.), 0.);
+    assert_eq!(step(75_500, 750.), 0.5);
+    assert_eq!(step(76_000, 750.), 1.);
+    assert!(step(76_100, 1200.) < 1.);
+    assert_eq!(step(76_500, 1200.), 0.);
+    assert_eq!(step(97_100, 1200.), 0.);
+    assert_eq!(step(98_100, 1200.), 1.);
+    for i in 0..8 {
+        let now = Duration::from_secs(99) + SAMPLE * i;
+        face.poll_light(now, || Some(if i < 3 { 10 } else { 3 }));
+        face.update(now, values, false, None, &Default::default());
+    }
+    assert_eq!(face.activity.clock_mix, 0.);
+    assert_eq!(face.activity.sleep(), 0.);
+}
+
+#[test]
+fn only_an_always_visible_clock_takes_over_and_the_date_is_optional() {
+    use screen::options::{Clock, Sleep};
+    let mut ui = Preview::new().unwrap();
+    ui.app
+        .observe(&crate::app::forecast::tests::state())
+        .unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.render(&mut frame).unwrap();
+    for (sec, clock, available, date, sleep, full) in [
+        (61, Clock::Always, true, true, Sleep::One, false),
+        (77, Clock::Always, true, true, Sleep::One, true),
+        (78, Clock::Always, true, false, Sleep::One, true),
+        (79, Clock::Wake, true, true, Sleep::One, false),
+        (80, Clock::Never, true, true, Sleep::One, false),
+        (81, Clock::Always, false, true, Sleep::One, false),
+        (82, Clock::Always, true, true, Sleep::Never, false),
+    ] {
+        let options = &mut ui.app.screen.prefs.saver_options;
+        options.clock = clock;
+        options.date = date;
+        options.sleep = sleep;
+        ui.app.screen.clock_unavailable = !available;
+        ui.app.tick_ui(Duration::from_secs(sec));
+        ui.render(&mut frame).unwrap();
+        let lit = |y: std::ops::Range<usize>, x: std::ops::Range<usize>| {
+            y.into_iter().any(|row| {
+                frame[row * SIDE + x.start..row * SIDE + x.end]
+                    .iter()
+                    .any(|p| p[0] > 80)
+            })
+        };
+        assert_eq!(lit(240..430, 345..375), full, "colon at {sec}");
+        assert_eq!(lit(480..540, 300..420), full && date, "date at {sec}");
+        assert_eq!(
+            lit(113..143, 300..420),
+            !full && available && clock == Clock::Always && date,
+            "header at {sec}"
+        );
+    }
+}
+
+#[test]
+fn full_clock_delay_starts_at_sleep_and_never_keeps_the_small_clock() {
+    use screen::options::{FullClockDelay, Sleep};
+    let mut ui = Preview::new().unwrap();
+    ui.app
+        .observe(&crate::app::forecast::tests::state())
+        .unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let options = &mut ui.app.screen.prefs.saver_options;
+    options.sleep = Sleep::Two;
+    options.full_clock_delay = FullClockDelay::ThirtySeconds;
+    for (ms, mix) in [
+        (0, 0.),
+        (136_000, 0.),
+        (150_000, 0.),
+        (150_500, 0.5),
+        (151_000, 1.),
+    ] {
+        ui.app.tick_ui(Duration::from_millis(ms));
+        ui.render(&mut frame).unwrap();
+        assert_eq!(ui.egui.saver_motion.eyes.activity.clock_mix, mix);
+    }
+    ui.app.screen.prefs.saver_options.full_clock_delay = FullClockDelay::Never;
+    ui.app.tick_ui(Duration::from_secs(600));
+    ui.render(&mut frame).unwrap();
+    let face = &ui.egui.saver_motion.eyes;
+    assert_eq!(face.activity.sleep(), 1.);
+    assert_eq!(face.activity.clock_mix, 0.);
+    let clock_pixels = |pixels: &[Pixel]| {
+        pixels[..SIDE * 108]
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .flat_map(|row| row[240..480].iter().copied())
+            .collect::<Vec<_>>()
+    };
+    let clock = clock_pixels(&frame);
+    assert!(clock.iter().any(|p| p[0] > 128));
+    ui.app.screen.prefs.saver_options.date = true;
+    ui.render(&mut frame).unwrap();
+    assert!(
+        clock_pixels(&frame) == clock,
+        "date must not shift the time"
+    );
 }

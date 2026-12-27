@@ -5,8 +5,25 @@ use egui::{ColorImage, Mesh, TextureOptions, Vec2};
 const PITCH: usize = 15;
 const STEP: f32 = PITCH as f32;
 const N: usize = SIDE / PITCH;
+const UNLIT: f32 = 15.;
+const HEADER_END: f32 = 230.;
 const DECAY_SECONDS: f32 = 0.075;
 const TRAIL_STRENGTH: f32 = 0.22;
+
+// Nine columns by sixteen rows, most significant bit on the left.
+#[rustfmt::skip]
+const DIGITS: [[u16; 16]; 10] = [
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 0
+    [0x018, 0x038, 0x078, 0x0f8, 0x0d8, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018], // 1
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x003, 0x003, 0x007, 0x00e, 0x01c, 0x038, 0x070, 0x0e0, 0x1c0, 0x180, 0x1ff, 0x1ff], // 2
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x003, 0x007, 0x00e, 0x03c, 0x03e, 0x007, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 3
+    [0x00c, 0x01c, 0x01c, 0x03c, 0x06c, 0x06c, 0x0cc, 0x0cc, 0x18c, 0x18c, 0x1ff, 0x1ff, 0x00c, 0x00c, 0x00c, 0x00c], // 4
+    [0x1ff, 0x1ff, 0x180, 0x180, 0x180, 0x1bc, 0x1fe, 0x1c7, 0x003, 0x003, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 5
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x180, 0x180, 0x1bc, 0x1fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 6
+    [0x1ff, 0x1ff, 0x003, 0x007, 0x006, 0x00e, 0x00c, 0x01c, 0x018, 0x038, 0x030, 0x070, 0x060, 0x060, 0x060, 0x060], // 7
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x0c6, 0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 8
+    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0ff, 0x07b, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 9
+];
 
 #[derive(Default, Clone, Copy)]
 struct Cell {
@@ -56,6 +73,31 @@ impl Grid {
         }
     }
 
+    pub(super) fn clock(&mut self, time: [u16; 2], eyes: f32, digits: f32, caption: bool) {
+        if eyes > 0. {
+            for cell in &mut self.cells {
+                cell.light *= eyes;
+            }
+        }
+        let top = if caption { 14 } else { 16 };
+        let [h, m] = time;
+        for (x, digit) in [(2, h / 10), (13, h % 10), (26, m / 10), (37, m % 10)] {
+            for (row, mask) in DIGITS[digit as usize].iter().enumerate() {
+                for col in 0..9 {
+                    if mask & (0x100 >> col) != 0 {
+                        let cell = &mut self.cells[(top + row) * N + x + col];
+                        cell.light = cell.light.max(digits);
+                    }
+                }
+            }
+        }
+        for row in [4, 5, 10, 11] {
+            for col in [23, 24] {
+                self.cells[(top + row) * N + col].light = digits;
+            }
+        }
+    }
+
     // Decay in monotonic time, so slower frames do not lengthen the trail.
     fn persist(&mut self, now: Duration, header: f32) {
         let decay = match self.last.replace((now, header)) {
@@ -73,6 +115,14 @@ impl Grid {
 
     pub(super) fn paint(&mut self, p: &Painter, now: Duration, level: f32, header: f32) {
         self.persist(now, header);
+        // Fade the gaps into the unlit tile color behind the readings.
+        if header > 0. {
+            p.rect_filled(
+                Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, HEADER_END)),
+                0.,
+                Color32::from_gray((level * UNLIT).round() as u8),
+            );
+        }
         let texture = self.tile.get_or_insert_with(|| tile(p.ctx()));
         let mut mesh = Mesh::with_texture(texture.id());
         mesh.reserve_vertices(N * N * 4);
@@ -80,7 +130,9 @@ impl Grid {
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
         for j in 0..N {
             let y = j as f32 * STEP;
-            let background = 15. * (1. - header * ramp((230. - y) / 140.));
+            let contrast = 1. - header * ramp((HEADER_END - y) / 140.);
+            let background = UNLIT * contrast;
+            let alpha = (255. * contrast).round() as u8;
             for i in 0..N {
                 let k = j * N + i;
                 // The outermost row and column never contain an eye.
@@ -97,7 +149,9 @@ impl Grid {
                     .round() as u8;
                 if gray != 0 {
                     let rect = Rect::from_min_size(pos2(i as f32 * STEP, y), Vec2::splat(STEP));
-                    mesh.add_rect_with_uv(rect, uv, Color32::from_gray(gray));
+                    // Keep lit cells visible even when the grid fades away.
+                    let tint = Color32::from_rgba_premultiplied(gray, gray, gray, alpha.max(gray));
+                    mesh.add_rect_with_uv(rect, uv, tint);
                 }
             }
         }

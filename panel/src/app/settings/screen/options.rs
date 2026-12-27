@@ -7,7 +7,7 @@ use crate::{
     nav::Page,
     settings, SENSORS,
 };
-use air_ui::widget::list::{Item, Line, List};
+use air_ui::widget::list::{Item, Line, List, Tone};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +48,49 @@ impl Sleep {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FullClockDelay {
+    FiveSeconds,
+    #[default]
+    FifteenSeconds,
+    ThirtySeconds,
+    OneMinute,
+    Never,
+}
+
+impl FullClockDelay {
+    const ALL: [Self; 5] = [
+        Self::FiveSeconds,
+        Self::FifteenSeconds,
+        Self::ThirtySeconds,
+        Self::OneMinute,
+        Self::Never,
+    ];
+
+    pub(crate) fn seconds(self) -> Option<u64> {
+        match self {
+            Self::FiveSeconds => Some(5),
+            Self::FifteenSeconds => Some(15),
+            Self::ThirtySeconds => Some(30),
+            Self::OneMinute => Some(60),
+            Self::Never => None,
+        }
+    }
+
+    fn label(self, locale: Locale) -> String {
+        match self.seconds() {
+            None => locale.text(Key::Never).into(),
+            Some(60) => format!("1 {}", locale.text(Key::MinuteShort)),
+            Some(seconds) => format!("{seconds} {}", locale.text(Key::SecondShort)),
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Dial {
     pub hide_weather: bool,
@@ -58,6 +101,10 @@ pub struct Dial {
 #[serde(default, deny_unknown_fields)]
 pub struct Options {
     pub clock: Clock,
+    #[serde(skip_serializing_if = "FullClockDelay::is_default")]
+    pub full_clock_delay: FullClockDelay,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub date: bool,
     pub weather: bool,
     pub reading: Option<usize>,
     pub changes: bool,
@@ -71,6 +118,8 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             clock: Clock::Always,
+            full_clock_delay: FullClockDelay::default(),
+            date: false,
             weather: true,
             reading: Some(air_offsets::CO2),
             changes: true,
@@ -83,6 +132,10 @@ impl Default for Options {
 }
 
 impl Options {
+    pub(crate) fn can_show_full_clock(&self) -> bool {
+        self.clock == Clock::Always && self.sleep != Sleep::Never
+    }
+
     pub(crate) fn visible_reading(&self, prefs: &Preferences) -> Option<usize> {
         self.reading
             .filter(|&i| prefs.hidden_cards.get(i) == Some(&false))
@@ -99,6 +152,7 @@ pub enum View {
     Analog,
     Flip,
     Clock,
+    FullClock,
     Reading,
     Sleep,
 }
@@ -115,6 +169,7 @@ impl View {
 
     pub fn parent(self) -> Page {
         match self {
+            Self::FullClock => Page::SaverOptions(Self::Clock),
             Self::Clock | Self::Reading | Self::Sleep => Page::SaverOptions(Self::Eyes),
             _ => Page::Saver,
         }
@@ -126,6 +181,7 @@ impl View {
             Self::Analog => Key::AnalogClock,
             Self::Flip => Key::FlipClockWithReadings,
             Self::Clock => Key::SaverClock,
+            Self::FullClock => Key::SaverFullClock,
             Self::Reading => Key::SaverReading,
             Self::Sleep => Key::SaverSleep,
         }
@@ -135,11 +191,13 @@ impl View {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Open(View),
+    Date,
     Weather,
     Changes,
     Shadow,
     Sensor(usize),
     Clock(Clock),
+    FullClock(FullClockDelay),
     Reading(Option<usize>),
     Sleep(Sleep),
 }
@@ -202,9 +260,42 @@ pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
             switch(t(Key::SaverShadow), o.shadow, Action::Shadow),
             link(View::Sleep, o.sleep.label(locale)),
         ],
-        View::Clock => [Clock::Always, Clock::Wake, Clock::Never]
+        View::Clock => {
+            let mut rows: Vec<_> = [Clock::Always, Clock::Wake, Clock::Never]
+                .into_iter()
+                .map(|mode| choice(t(mode.label()).into(), o.clock == mode, Action::Clock(mode)))
+                .collect();
+            if o.clock != Clock::Never {
+                rows.push(switch(t(Key::Date), o.date, Action::Date).key("date"));
+            }
+            if o.can_show_full_clock() {
+                rows.push(
+                    link(View::FullClock, o.full_clock_delay.label(locale)).key("full_clock"),
+                );
+                let hint = if o.full_clock_delay == FullClockDelay::Never {
+                    Key::SaverSmallClock
+                } else {
+                    Key::SaverAfterSleep
+                };
+                rows.push(
+                    Item::still(Line::Paragraph {
+                        text: t(hint).into(),
+                        tone: Tone::Muted,
+                    })
+                    .key("full_clock_hint"),
+                );
+            }
+            rows
+        }
+        View::FullClock => FullClockDelay::ALL
             .into_iter()
-            .map(|mode| choice(t(mode.label()).into(), o.clock == mode, Action::Clock(mode)))
+            .map(|delay| {
+                choice(
+                    delay.label(locale),
+                    o.full_clock_delay == delay,
+                    Action::FullClock(delay),
+                )
+            })
             .collect(),
         View::Sleep => [Sleep::One, Sleep::Two, Sleep::Five, Sleep::Never]
             .into_iter()
@@ -262,11 +353,18 @@ impl App {
         match action {
             Action::Open(page) => self.navigation.page = Page::SaverOptions(page),
             Action::Weather if view == View::Eyes => o.weather = !o.weather,
+            Action::Date => o.date = !o.date,
             Action::Changes => o.changes = !o.changes,
             Action::Shadow => o.shadow = !o.shadow,
             Action::Weather => dial.hide_weather = !dial.hide_weather,
             Action::Sensor(i) => dial.hidden[i] = !dial.hidden[i],
-            Action::Clock(mode) => o.clock = mode,
+            Action::Clock(mode) => {
+                o.clock = mode;
+                self.navigation
+                    .motion
+                    .rearrange(&rows, &list(view, &self.screen.prefs));
+            }
+            Action::FullClock(delay) => o.full_clock_delay = delay,
             Action::Sleep(sleep) => o.sleep = sleep,
             Action::Reading(reading) => o.reading = reading,
         }

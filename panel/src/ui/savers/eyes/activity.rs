@@ -16,6 +16,7 @@ pub(super) struct Activity {
     event: Option<(Duration, Change)>,
     pub(super) presence: Option<Duration>,
     drowsy: f32,
+    pub(super) clock_mix: f32,
 }
 
 impl Activity {
@@ -69,10 +70,12 @@ impl Activity {
         start: Duration,
         last: Duration,
         now: Duration,
-        delay: screen::options::Sleep,
+        options: &screen::options::Options,
+        greeting: Option<Duration>,
     ) {
-        let Some(seconds) = delay.seconds() else {
+        let Some(seconds) = options.sleep.seconds() else {
             self.drowsy = 0.;
+            self.clock_mix = 0.;
             return;
         };
         let bedtime = self.presence.unwrap_or(start) + Duration::from_secs(seconds - 2);
@@ -82,6 +85,30 @@ impl Activity {
             -now.saturating_sub(last).as_secs_f32() / 0.32
         };
         self.drowsy = (self.drowsy + delta).clamp(0., 1.);
+
+        let Some(delay) = options
+            .full_clock_delay
+            .seconds()
+            .filter(|_| options.can_show_full_clock())
+        else {
+            self.clock_mix = 0.;
+            return;
+        };
+        // Count quiet time from the end of the last reaction or from sleep onset.
+        let mut resting = bedtime + Duration::from_secs(2);
+        if let Some((at, _)) = self.event {
+            resting = resting.max(at + Duration::from_secs(6));
+        }
+        if let Some(at) = greeting {
+            resting = resting.max(at + Duration::from_secs(2));
+        }
+        let ready = resting + Duration::from_secs(delay);
+        let step = if now >= ready {
+            now.saturating_sub(last.max(ready)).as_secs_f32()
+        } else {
+            -now.saturating_sub(last).as_secs_f32() / 0.32
+        };
+        self.clock_mix = (self.clock_mix + step).clamp(0., 1.);
     }
 
     pub(super) fn sleep(&self) -> f32 {
