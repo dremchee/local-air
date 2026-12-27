@@ -229,7 +229,18 @@ impl App {
                 self.about.diagnostics_scroll = self.navigation.scroll;
                 self.navigation.scroll = 0.;
             }
-            Diagnostic::Journal => return self.about.journal.toggle(),
+            Diagnostic::Journal => {
+                let was_on = self.about.journal.on;
+                let handled = self.about.journal.toggle();
+                if was_on != self.about.journal.on {
+                    if let Some(i) = list.items.iter().position(|item| item.action == Some(next)) {
+                        self.navigation
+                            .motion
+                            .switched(list.row(i).center().y, self.about.journal.on);
+                    }
+                }
+                return handled;
+            }
             Diagnostic::ClearJournal => {
                 return self.about.journal.size > 0 && self.about.journal.clear()
             }

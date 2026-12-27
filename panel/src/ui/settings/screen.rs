@@ -80,6 +80,7 @@ impl Egui {
                 true,
             );
         }
+        let manual = 1. - app.navigation.motion.switch(y, auto);
         let y = y + 100.;
         let x = if quick { 90. } else { 60. };
         let left = x + 72.;
@@ -120,8 +121,10 @@ impl Egui {
                 if auto { MUTED } else { WHITE },
             );
         }
-        if !auto {
-            self.image(p, "slider", knob.round() - 32., y - 32.);
+        if manual > 0. {
+            let mut handle = p.clone();
+            handle.multiply_opacity(manual);
+            self.image(&handle, "slider", knob.round() - 32., y - 32.);
         }
     }
 
@@ -182,7 +185,7 @@ impl Egui {
                     status.line = Line::Note { text, tone };
                 }
             }
-            list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
+            self.settings_list(app, p, &list);
             return true;
         }
         // Rows the list leaves blank.
@@ -199,9 +202,7 @@ impl Egui {
                 // The rows that scroll up stay below the title.
                 within = p.with_clip_rect(Rect::from(crate::settings::LIST));
             }
-            list.paint(&within, self.marks(), |y, on| {
-                app.navigation.motion.switch(y, on)
-            });
+            self.settings_list(app, &within, &list);
         }
         true
     }

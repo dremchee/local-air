@@ -162,18 +162,26 @@ pub fn list(
             ));
         }
         Page::Night => {
-            items.push(switch(Key::AutoScreenOff, prefs.night, Action::Night));
+            items.push(switch(Key::AutoScreenOff, prefs.night, Action::Night).key("night"));
             if prefs.night {
-                items.push(link(
-                    Key::NightFrom,
-                    clock(prefs.from),
-                    Action::EditNight { from: true },
-                ));
-                items.push(link(
-                    Key::NightUntil,
-                    clock(prefs.to),
-                    Action::EditNight { from: false },
-                ));
+                items.push(
+                    link(
+                        Key::NightFrom,
+                        clock(prefs.from),
+                        Action::EditNight { from: true },
+                    )
+                    .key("from")
+                    .under("night"),
+                );
+                items.push(
+                    link(
+                        Key::NightUntil,
+                        clock(prefs.to),
+                        Action::EditNight { from: false },
+                    )
+                    .key("until")
+                    .under("night"),
+                );
             }
         }
         Page::OffTimer(adapter) => {

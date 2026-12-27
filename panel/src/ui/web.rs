@@ -89,6 +89,17 @@ impl Egui {
         let enabled = app.screen.prefs.web_enabled;
         app.web_list()
             .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
+        // The address disappears immediately on disable. Approvals and
+        // errors always remain fully legible, even mid-switch.
+        let mut body = p.clone();
+        if web.pending.is_none() && !app.screen.save_error && !web.failed {
+            let amount = app
+                .navigation
+                .motion
+                .switch(settings::row(0).center().y, enabled);
+            body.multiply_opacity(if enabled { amount } else { 1. - amount });
+        }
+        let p = &body;
         let label =
             |y, s: &str, color| fit_label(p, 360., y, Align2::CENTER_CENTER, s, color, 620.);
         if let Some(req) = &web.pending {

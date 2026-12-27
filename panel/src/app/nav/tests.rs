@@ -681,11 +681,18 @@ fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
 #[test]
 fn battery_percent_switch_lives_under_screen() {
     let mut n = App::co2();
-    let tap = |n: &mut App, x, y| drag(n, (x, y), (x, y));
     n.navigation.page = Page::Screen;
     assert!(!n.screen.prefs.percent);
-    tap(&mut n, 600., 560.);
+    let automatic = n.screen.prefs.automatic;
+    at(&mut n, 100, Pointer::Down(point(600., 560.)));
+    at(&mut n, 150, Pointer::Up(point(600., 560.)));
     assert!(n.screen.prefs.percent);
+    n.tick_ui(Duration::from_millis(206));
+    assert!((n.navigation.motion.switch(560., true) - 0.5).abs() < 0.01);
+    assert_eq!(
+        n.navigation.motion.switch(160., automatic),
+        f32::from(automatic)
+    );
     assert_eq!(n.navigation.page, Page::Screen);
 }
 
@@ -930,4 +937,34 @@ fn second_finger_cannot_zoom_a_chart_during_saver_dismissal() {
     assert!(!nav.begin_pinch(center, 100., Duration::from_millis(150)));
     nav.screen.visible_frame(Duration::from_millis(420));
     assert!(nav.begin_pinch(center, 100., Duration::from_millis(450)));
+}
+
+#[test]
+fn reversing_night_rows_mid_animation_preserves_knob_position_and_restores_the_list() {
+    let mut app = App::co2();
+    app.navigation.page = Page::Night;
+    app.screen.prefs.night = false;
+    let tap = |app: &mut App, ms| {
+        for down in [true, false] {
+            at(app, ms, Pointer::button(600., 160., down));
+        }
+    };
+    tap(&mut app, 100);
+    assert!(app.screen.prefs.night);
+    app.tick_ui(Duration::from_millis(156));
+    let motion = &app.navigation.motion;
+    let halfway = motion.switch(160., true);
+    assert!((halfway - 0.5).abs() < 0.01);
+    assert!(motion.rows().moving(motion.now));
+    tap(&mut app, 156);
+    assert!(!app.screen.prefs.night);
+    assert_eq!(app.navigation.motion.switch(160., false), halfway);
+    app.tick_ui(Duration::from_secs(1));
+    let motion = &app.navigation.motion;
+    assert!(!motion.rows().moving(motion.now));
+    assert_eq!(motion.switch(160., false), 0.);
+    tap(&mut app, 1100);
+    app.tick_ui(Duration::from_secs(2));
+    assert!(app.screen.prefs.night);
+    assert_eq!(app.navigation.motion.switch(160., true), 1.);
 }

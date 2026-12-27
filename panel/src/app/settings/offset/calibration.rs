@@ -116,6 +116,9 @@ impl App {
                         return Some(false);
                     };
                     prefs.co2_abc = Some(!current);
+                    self.navigation
+                        .motion
+                        .switched(settings::row(0).center().y, !current);
                     return Some(true);
                 }
                 if !settings::footer_tapped(start, end) {

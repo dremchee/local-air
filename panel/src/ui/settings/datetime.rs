@@ -53,14 +53,7 @@ impl Egui {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();
                 let list = main_list(&clock, locale, unix, restore, app.clock_notice());
-                let motion = &app.navigation.motion;
-                list.paint_moving(
-                    p,
-                    self.marks(),
-                    |y, on| motion.switch(y, on),
-                    motion.rows(),
-                    motion.now,
-                );
+                self.settings_list(app, p, &list);
             }
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);

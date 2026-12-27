@@ -79,8 +79,13 @@ fn abc_switch_needs_a_known_sensor_state() {
     tap(&mut nav, switch.0, switch.1);
     assert_eq!(nav.screen.prefs.co2_abc, None);
     nav.editors.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
-    tap(&mut nav, switch.0, switch.1);
+    let at = std::time::Duration::from_secs(1);
+    for down in [true, false] {
+        nav.input_at(Pointer::button(switch.0, switch.1, down), at);
+    }
     assert_eq!(nav.screen.prefs.co2_abc, Some(false));
+    nav.tick_ui(at + std::time::Duration::from_millis(56));
+    assert!((nav.navigation.motion.switch(switch.1, false) - 0.5).abs() < 0.01);
     tap(&mut nav, switch.0, switch.1);
     assert_eq!(nav.screen.prefs.co2_abc, Some(true));
 }

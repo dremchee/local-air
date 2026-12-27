@@ -224,6 +224,23 @@ impl Egui {
         .paint(p, row);
     }
 
+    /// Keep row transitions and their switches on the same animation clock.
+    pub(super) fn settings_list<A>(
+        &self,
+        app: &App,
+        p: &Painter,
+        list: &air_ui::widget::list::List<'_, A>,
+    ) {
+        let motion = &app.navigation.motion;
+        list.paint_moving(
+            p,
+            self.marks(),
+            |y, on| motion.switch(y, on),
+            motion.rows(),
+            motion.now,
+        );
+    }
+
     /// The icons settings lists draw at the end of rows.
     pub(in crate::ui) fn marks(&self) -> Marks {
         Marks {

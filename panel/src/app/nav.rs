@@ -649,25 +649,47 @@ impl App {
             }
         } else {
             let p = self.screen.prefs;
+            let row_y = |i| settings::row(i).center().y;
             for (y, old, new) in [
                 (
-                    if page == Page::Light { 379. } else { 160. },
+                    if page == Page::Light { 379. } else { row_y(0) },
                     before.automatic,
                     p.automatic,
                 ),
-                (160., before.percent, p.percent),
-                (160., before.pm25.enabled, p.pm25.enabled),
-                (160., before.night, p.night),
-                (160., before.wrap, p.wrap),
-                (160., before.clock.h24, p.clock.h24),
-                (260., before.clock.automatic, p.clock.automatic),
+                (row_y(4), before.percent, p.percent),
+                (row_y(0), before.pm25.enabled, p.pm25.enabled),
+                (
+                    row_y(1),
+                    before.pm25.measuring_at_night(),
+                    p.pm25.measuring_at_night(),
+                ),
+                (row_y(0), !before.pm25.own_night, !p.pm25.own_night),
+                (row_y(0), before.night, p.night),
+                (row_y(0), before.wrap, p.wrap),
+                (row_y(0), before.clock.h24, p.clock.h24),
+                (row_y(1), before.clock.automatic, p.clock.automatic),
             ] {
                 if old != new {
                     self.navigation.motion.switched(y, new);
                 }
             }
-            if before.clock.automatic != p.clock.automatic {
-                self.rearrange_clock_rows(&before.clock);
+            match page {
+                Page::Pm25 | Page::Pm25Window if before.pm25 != p.pm25 => {
+                    let rows = |prefs| settings::pm25::list(page, prefs, self.sensors.can_pm25);
+                    if let (Some(old), Some(new)) = (rows(&before), rows(&p)) {
+                        self.navigation.motion.rearrange(&old, &new);
+                    }
+                }
+                Page::Night if before.night != p.night => {
+                    let rows = |prefs| crate::screen::pages::list(page, prefs, &[]);
+                    if let (Some(old), Some(new)) = (rows(&before), rows(&p)) {
+                        self.navigation.motion.rearrange(&old, &new);
+                    }
+                }
+                _ if before.clock.automatic != p.clock.automatic => {
+                    self.rearrange_clock_rows(&before.clock)
+                }
+                _ => {}
             }
         }
         if self.navigation.page.keyboard() {
