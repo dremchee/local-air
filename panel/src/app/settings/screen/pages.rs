@@ -45,7 +45,7 @@ pub fn effect_name(effect: Effect) -> Key {
     }
 }
 
-pub(crate) fn saver_name(saver: u8) -> Key {
+fn saver_name(saver: u8) -> Key {
     [
         Key::AnalogClock,
         Key::FlipClock,
@@ -200,43 +200,60 @@ pub fn list(
                 ));
             }
         }
-        Page::Saver => {
-            items.push(link(
-                Key::StartAfter,
-                interval(locale, prefs.saver_min),
-                Action::Open(Page::SaverTimer),
-            ));
-            // The add-on whose screensaver is drawn, if one of these is.
-            let chosen = savers
+        Page::Saver | Page::SaverStyle => {
+            let addon = savers
                 .iter()
+                .copied()
                 .find(|(id, _)| prefs.addon_saver_id == 0 || *id == prefs.addon_saver_id)
-                .filter(|_| prefs.addon_saver)
-                .map(|(id, _)| *id);
-            let own = chosen.is_some();
-            for saver in SAVERS {
-                let action = Action::Saver(saver);
-                items.push(if super::options::View::for_saver(saver).is_some() {
-                    Item::new(Line::Custom, action)
-                } else {
-                    choice(
+                .filter(|_| prefs.addon_saver);
+            let kind = prefs.saver_kind();
+            if page == Page::SaverStyle {
+                for saver in SAVERS {
+                    items.push(choice(
                         locale.text(saver_name(saver)).into(),
-                        !own && prefs.saver_kind() == saver,
-                        action,
-                    )
-                });
+                        addon.is_none() && kind == saver,
+                        Action::Saver(saver),
+                    ));
+                }
+                for &(id, name) in savers {
+                    items.push(choice(
+                        name.into(),
+                        addon.is_some_and(|(selected, _)| selected == id),
+                        Action::AddonSaver(id),
+                    ));
+                }
+            } else {
+                items.push(link(
+                    Key::StartAfter,
+                    interval(locale, prefs.saver_min),
+                    Action::Open(Page::SaverTimer),
+                ));
+                let name = addon.map_or_else(|| locale.text(saver_name(kind)), |(_, name)| name);
+                items.push(link(
+                    Key::SaverStyle,
+                    name.into(),
+                    Action::Open(Page::SaverStyle),
+                ));
+                if let Some(view) =
+                    super::options::View::for_saver(kind).filter(|_| addon.is_none())
+                {
+                    items.push(link(
+                        Key::Settings,
+                        String::new(),
+                        Action::Open(Page::SaverOptions(view)),
+                    ));
+                }
+                // Keep Preview in the footer even when this style has no settings.
+                items.resize_with(5, blank);
+                items.push(Item::new(
+                    Line::Button {
+                        text: locale.text(Key::Preview),
+                        kind: Button::Secondary,
+                        enabled: true,
+                    },
+                    Action::PreviewSaver,
+                ));
             }
-            for &(id, name) in savers {
-                let selected = chosen == Some(id);
-                items.push(choice(name.into(), selected, Action::AddonSaver(id)));
-            }
-            items.push(Item::new(
-                Line::Button {
-                    text: locale.text(Key::Preview),
-                    kind: Button::Secondary,
-                    enabled: true,
-                },
-                Action::PreviewSaver,
-            ));
         }
         Page::SaverTimer => {
             for minutes in SAVER_DELAYS {

@@ -704,6 +704,7 @@ fn every_back_button_slides_backwards() {
         Page::Navigation,
         Page::Saver,
         Page::SaverTimer,
+        Page::SaverStyle,
         Page::AutoOff,
         Page::OffTimer(true),
         Page::Night,

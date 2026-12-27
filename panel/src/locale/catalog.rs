@@ -472,6 +472,7 @@ Pm25Starting => ["Запуск датчика…", "Starting sensor…", "Sensor
 Pm25ControlUnavailable => ["Управление недоступно в этом сеансе", "Control unavailable in this session", "Steuerung in dieser Sitzung nicht verfügbar", "Commande indisponible pour cette session", "Control no disponible en esta sesión", "Controle indisponível nesta sessão", "Controllo non disponibile in questa sessione", "当前会话无法控制传感器", "目前工作階段無法控制感測器"],
 AutoScreenOff => ["Автовыключение экрана", "Auto screen off", "Bildschirm automatisch ausschalten", "Extinction automatique de l’écran", "Apagado automático de pantalla", "Desligamento automático da tela", "Spegnimento automatico dello schermo", "自动息屏", "自動關閉螢幕"],
 ScreenSaver => ["Заставка", "Screen saver", "Bildschirmschoner", "Écran de veille", "Salvapantallas", "Protetor de tela", "Salvaschermo", "屏幕保护", "螢幕保護程式"],
+SaverStyle => ["Стиль", "Style", "Stil", "Style", "Estilo", "Estilo", "Stile", "样式", "樣式"],
 SaverDelay => ["Время запуска", "Start delay", "Startverzögerung", "Délai de démarrage", "Tiempo de espera", "Tempo de espera", "Tempo di attesa", "启动延时", "啟動延遲"],
 StartAfter => ["Начало через", "Start after", "Start nach", "Démarrer après", "Iniciar tras", "Iniciar após", "Avvia dopo", "启动前等待", "啟動前等待"],
 AtNight => ["Ночью", "At night", "Nachts", "La nuit", "Por la noche", "À noite", "Di notte", "夜间", "夜間"],

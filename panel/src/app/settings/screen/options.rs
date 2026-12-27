@@ -10,8 +10,6 @@ use crate::{
 use air_ui::widget::list::{Item, Line, List};
 use serde::{Deserialize, Serialize};
 
-pub const MORE_WIDTH: f32 = 84.;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Clock {

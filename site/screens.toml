@@ -139,8 +139,12 @@ steps = [
   "outdoor",
   { menu = "Screen" }, { wait = 1 }, { snap = "display" },
   { tap = [360, 459] }, { wait = 1 }, { snap = "auto-off" },
-  { tap = [60, 60] }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 }, { snap = "saver" },
-  { tap = [360, 360] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { snap = "analog" },
+  { tap = [60, 60] }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 },
+  { tap = [360, 260] }, { wait = 0.5 }, { tap = [360, 160] }, { wait = 0.5 },
+  { tap = [60, 60] }, { wait = 0.5 }, { snap = "saver" },
+  { tap = [360, 660] }, { wait = 0.75 }, { snap = "eyes" }, { tap = [360, 400] }, { wait = 1 },
+  { tap = [360, 260] }, { wait = 0.5 }, { tap = [360, 260] }, { wait = 0.5 },
+  { tap = [60, 60] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { snap = "analog" },
 ]
 
 [[scene]]
@@ -148,7 +152,8 @@ name = "flip"
 steps = [
   "outdoor",
   { menu = "Screen" }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 },
-  { tap = [360, 460] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { clock = 50 }, { wait = 0.5 },
+  { tap = [360, 260] }, { wait = 0.5 }, { tap = [360, 360] }, { wait = 0.5 },
+  { tap = [60, 60] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { clock = 50 }, { wait = 0.5 },
   { snap = "flip" },
   { record = "flip" }, { wait = 1 }, { clock = 10 }, { wait = 2.5 }, "stop",
 ]

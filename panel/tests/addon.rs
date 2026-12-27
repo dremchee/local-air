@@ -146,20 +146,20 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
     panel.ui.app.navigation.page = Page::Saver;
     panel.ui.app.navigation.scroll = 0.;
     let builtin = panel.settle("savers");
-    panel.tap_row(5);
+    panel.tap_row(1);
+    assert_eq!(panel.ui.app.navigation.page, Page::SaverStyle);
+    panel.tap_row(4);
+    panel.tap(60., 60.);
+    assert_eq!(panel.ui.app.navigation.page, Page::Saver);
     assert!(panel.ui.app.addon_saver_active());
     std::thread::sleep(Duration::from_millis(300));
     panel.ui.app.tick_ui(Duration::from_secs(5));
     assert!(panel.settle("chosen") != builtin);
-    // Preview is the row that did not fit, a drag brings it up.
-    let at = |ms| Duration::from_millis(ms);
-    let app = &mut panel.ui.app;
-    app.input_at(Pointer::button(360., 600., true), at(20_000));
-    app.input_at(Pointer::Move(point(360., 300.)), at(20_300));
-    app.input_at(Pointer::button(360., 300., false), at(20_600));
-    app.tick_ui(at(22_000));
-    assert_eq!(app.navigation.scroll, settings::PITCH);
-    panel.ui.app.screen.show_saver();
+    // No built-in settings should be exposed for an add-on.
+    panel.tap_row(2);
+    assert_eq!(panel.ui.app.navigation.page, Page::Saver);
+    panel.tap_row(5);
+    assert_eq!(panel.ui.app.screen.mode, air_display::screen::Mode::Saver);
     // Drawing moves the fade to the screensaver.
     for seconds in 6..10 {
         panel.ui.app.tick_ui(Duration::from_secs(seconds));

@@ -8,14 +8,24 @@ fn tap(app: &mut App, x: f32, y: f32) {
 }
 
 #[test]
-fn more_opens_each_faces_options_without_selecting_it() {
+fn settings_follow_the_selected_style_and_are_absent_for_plain_flip() {
     let mut app = App::default();
     app.navigation.page = Page::Saver;
     app.screen.prefs.select_saver(1);
-    for (y, view) in [(260., View::Eyes), (360., View::Analog), (460., View::Flip)] {
+    for (y, kind, view) in [
+        (160., EYES, View::Eyes),
+        (260., 0, View::Analog),
+        (360., 2, View::Flip),
+    ] {
+        tap(&mut app, 648., 260.);
+        assert_eq!(app.navigation.page, Page::SaverStyle);
         tap(&mut app, 648., y);
+        assert_eq!(app.screen.prefs.saver_kind(), kind);
+        tap(&mut app, 60., 60.);
+        assert_eq!(app.navigation.page, Page::Saver);
+        tap(&mut app, 180., 360.);
         assert_eq!(app.navigation.page, Page::SaverOptions(view));
-        assert_eq!(app.screen.prefs.saver_kind(), 1);
+        assert_eq!(app.screen.prefs.saver_kind(), kind);
         if view == View::Eyes {
             tap(&mut app, 610., 260.);
             assert!(!app.screen.prefs.saver_options.weather);
@@ -35,8 +45,9 @@ fn more_opens_each_faces_options_without_selecting_it() {
         assert_eq!(app.navigation.page, Page::Saver);
     }
     tap(&mut app, 180., 260.);
-    assert_eq!(app.screen.prefs.saver_kind(), EYES);
-    tap(&mut app, 648., 560.);
+    tap(&mut app, 648., 460.);
+    tap(&mut app, 60., 60.);
+    tap(&mut app, 180., 360.);
     assert_eq!(app.screen.prefs.saver_kind(), 1);
     assert_eq!(app.navigation.page, Page::Saver);
 }
@@ -78,4 +89,37 @@ fn switch_animation_follows_the_visible_state_of_each_face() {
         app.tick_ui(Duration::from_millis(1056));
         assert!((app.navigation.motion.switch(y, false) - 0.5).abs() < 0.01);
     }
+}
+
+#[test]
+fn saver_style_scrolls_to_addons_and_hides_builtin_controls() {
+    use crate::input::geometry::point;
+    use std::time::Duration;
+    let mut app = App::default();
+    app.screen.prefs.select_saver(0);
+    for id in ["first", "second", "third"] {
+        app.addons.entry(id).manifest = Some(air_addon::Manifest {
+            name: id.into(),
+            saver: true,
+            ..Default::default()
+        });
+    }
+    app.navigation.page = Page::Saver;
+    tap(&mut app, 360., 260.);
+    let at = Duration::from_millis;
+    app.input_at(Pointer::button(360., 600., true), at(1000));
+    app.input_at(Pointer::Move(point(360., 200.)), at(1300));
+    app.input_at(Pointer::button(360., 200., false), at(1600));
+    app.tick_ui(at(4000));
+    assert_eq!(app.navigation.scroll, settings::PITCH);
+    tap(&mut app, 360., 660.);
+    assert_eq!(app.addon_saver().unwrap().saver_name(), Some("third"));
+    tap(&mut app, 60., 60.);
+    assert_eq!(app.navigation.scroll, 0.);
+    let savers: Vec<_> = app.addons.savers().collect();
+    let rows = crate::screen::pages::list(Page::Saver, &app.screen.prefs, &savers).unwrap();
+    assert!(matches!(&rows.items[1].line, Line::Link { value, .. } if value == "third"));
+    assert!(matches!(rows.items[2].line, Line::Blank));
+    tap(&mut app, 360., 360.);
+    assert_eq!(app.navigation.page, Page::Saver);
 }

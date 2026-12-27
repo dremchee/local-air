@@ -212,12 +212,12 @@ impl Face {
             let offset = vec2(138. * s, asym * 6. + s * 20. * wary);
             let eye = center + offset;
             let angle = tilt + s * (tired * 0.16 - 0.024 - 0.29 * squint - 0.13 * wary);
-            let scale = if s > 0. { 0.89 } else { 1. };
+            let scale = if s > 0. { 0.95 } else { 1. };
             let open = (1. - closed) * (1. - smile);
-            let w = 93. + open * ((102. - 2. * asym + 2. * breath) * scale - 93.);
+            let w = 93. + open * ((102. + 2. * breath) * scale - 93.);
             let height = 128.
                 * scale
-                * (1. - 0.055 * asym + 0.02 * breath + 0.14 * focus - 0.68 * tired)
+                * (1. - 0.012 * asym + 0.02 * breath + 0.14 * focus - 0.68 * tired)
                 * (1. - 0.66 * squint)
                 * (1. - 0.32 * wary * s);
             let h = 17. + open * (height.max(24.) - 17.);
@@ -226,26 +226,11 @@ impl Face {
             let r = w.min(h) * 0.72;
             let bounds =
                 (inverse * vec2(w, 0.)).abs() + (inverse * vec2(0., h + curve.abs())).abs();
-            let pupil = vec2(56., 76.)
-                * (scale * ramp(open / 0.66))
-                * (1. - 0.62 * tired)
-                * (1. - 0.58 * squint)
-                * (1. - 0.32 * wary);
-            let gaze = vec2(41. * x - s * 5., 54. * y - 4. + 3. * breath);
-            let room = (vec2(w, h) - pupil - vec2(10., 10.)).max(vec2(1., 1.));
-            let gaze = gaze / (gaze / room).length().max(1.);
             grid.stamp(eye, bounds, |delta| {
                 let v = inverse * delta;
                 let dx = v.x.abs() - w + r;
                 let dy = (v.y - curve * ((v.x / w).powi(2) - 0.42)).abs() - h + r;
-                let lid = vec2(dx.max(0.), dy.max(0.)).length() + dx.max(dy).min(0.) - r;
-                if pupil.x < 1. || lid > 8. {
-                    return lid;
-                }
-                let local = v - gaze;
-                let hole = (1. - (local / pupil).length()) * pupil.x;
-                let glint = ((local / pupil + vec2(0.22, 0.32)) * vec2(1., 1.36)).length();
-                lid.max(hole.min((glint - 0.34) * pupil.x))
+                vec2(dx.max(0.), dy.max(0.)).length() + dx.max(dy).min(0.) - r
             });
             if joy > 0.05 {
                 let lift = (t * 4. + s).sin();

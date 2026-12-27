@@ -286,11 +286,13 @@ fn preview_settings(mut ui: Preview, dir: &Path) -> Result<()> {
     shot(&mut ui, "SaverTimer")?;
     tap(&mut ui, 60, 60)?;
     for (j, kind) in air_display::screen::SAVERS.into_iter().enumerate() {
+        tap(&mut ui, 240, 260)?;
         tap(
             &mut ui,
             240,
-            air_display::settings::row(j + 1).center().y as i32,
+            air_display::settings::row(j).center().y as i32,
         )?;
+        tap(&mut ui, 60, 60)?;
         tap(&mut ui, 250, 660)?;
         if ui.app.screen.mode != Mode::Saver || ui.app.screen.prefs.saver_kind() != kind {
             return Err("preview failed".into());

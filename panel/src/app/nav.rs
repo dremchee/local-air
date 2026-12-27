@@ -93,6 +93,7 @@ pub enum Page {
     NightTime(bool),
     Saver,
     SaverTimer,
+    SaverStyle,
     SaverOptions(crate::screen::options::View),
     Navigation,
     Pm25,
@@ -529,9 +530,12 @@ impl App {
             Page::Diagnostics(Diagnostic::Overview) => 4. * settings::PITCH,
             Page::Diagnostics(Diagnostic::Processes) => self.processes_limit(),
             Page::About => self.about.max_scroll.get(),
-            // The screensaver of an add-on is one row more than fits.
-            Page::Saver if self.addons.savers().next().is_some() => {
-                self.addons.savers().count() as f32 * settings::PITCH
+            Page::SaverStyle => {
+                let count = crate::screen::SAVERS.len() + self.addons.savers().count();
+                if count <= 6 {
+                    return None;
+                }
+                (count - 6) as f32 * settings::PITCH
             }
             Page::Addons if self.addons.scroll_limit() > 0. => self.addons.scroll_limit(),
             Page::AddonMenu if self.addons.open().scroll_limit() > 0. => {
