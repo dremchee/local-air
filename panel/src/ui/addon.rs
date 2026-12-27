@@ -175,7 +175,7 @@ impl Egui {
         } else {
             self.addon_rows(app, p);
         }
-        self.page_header(p, addon.title(screen));
+        self.page_header(app, p, addon.title(screen));
         true
     }
 
@@ -191,7 +191,7 @@ impl Egui {
             }
             .paint(&within, rect);
         }
-        self.page_header(p, app.screen.prefs.locale.text(Key::AddOns));
+        self.page_header(app, p, app.screen.prefs.locale.text(Key::AddOns));
     }
 
     fn addon_keyboard(&self, app: &App, p: &Painter) {
@@ -209,7 +209,7 @@ impl Egui {
             locale.text(Key::Done),
             true,
         );
-        self.page_header(p, title);
+        self.page_header(app, p, title);
     }
 
     fn addon_rows(&self, app: &App, p: &Painter) {

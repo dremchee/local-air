@@ -31,7 +31,7 @@ impl Egui {
             View::Main => source(kind, locale),
         };
         let header = &self.fixed_header();
-        self.page_header(header, title);
+        self.page_header(app, header, title);
         let hint = |y, value: &str| {
             p.text(
                 pos2(360., y),

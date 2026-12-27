@@ -427,6 +427,7 @@ impl App {
     }
 
     pub fn weather_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
+        let shortcut = self.settings_shortcut();
         let e = &mut self.editors.weather;
         if e.state == State::Saving {
             return false;
@@ -464,6 +465,11 @@ impl App {
         }
         if !released {
             return false;
+        }
+        if let Some(target) = shortcut.filter(|_| contact.hits_shortcut(point)) {
+            e.reset();
+            self.follow_settings_shortcut(target);
+            return true;
         }
         if contact.back(self.navigation.page, point) {
             let page = match view {

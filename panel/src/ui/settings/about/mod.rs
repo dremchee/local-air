@@ -14,7 +14,7 @@ impl Egui {
         }
         let locale = app.screen.prefs.locale;
         let header = &self.fixed_header();
-        self.page_header(header, locale.text(Key::About));
+        self.page_header(app, header, locale.text(Key::About));
 
         // Keep private device identifiers out of the panel and preview.
         let info = &app.about;

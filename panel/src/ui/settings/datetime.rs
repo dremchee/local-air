@@ -49,6 +49,7 @@ impl Egui {
             ..air_ui::widget::Header::new(locale.text(title), self.icon("back")).width(480.)
         }
         .paint(header);
+        self.settings_shortcut_button(app, header);
         match view {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();

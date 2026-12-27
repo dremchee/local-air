@@ -71,7 +71,7 @@ impl Egui {
                 return true;
             }
         };
-        let header = air_ui::widget::Header::new(locale.text(title), self.icon("back")).paint(p);
+        let header = self.page_header(app, p, locale.text(title));
         if view == View::ResetCo2 {
             subscript(p, header.right() + 1., 60.)
         }

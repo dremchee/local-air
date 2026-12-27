@@ -22,6 +22,7 @@ impl Egui {
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_MQTT_LIST;
         self.page_header(
+            app,
             p,
             text(if detail {
                 Key::MqttSettings

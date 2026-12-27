@@ -96,6 +96,8 @@ In [settings](src/ui/menu.rs) and vertical lists, content fades smoothly under t
 
 ### Screen transitions
 
+On the Settings menu, tap the house in the top right to return to the selected reading. On nested screens, the gear in that corner opens the top of the Settings menu. The left arrow goes back one level. The shortcut stays hidden during setup and on screens that use that space for another action or status. Run `cargo test --locked --offline -p air-display --lib settings_shortcut` to check navigation and gesture handling.
+
 A nested screen slides in from the right and exits to the right on return. This rule applies to the Back arrow, a swipe right, closing with a button, and returning after a service response. The keyboard slides up from the bottom and exits downward. In [navigation](src/app/nav.rs), the transition handler sets the direction. `step_back` is used to go back within a section, `go_back` to exit a section, and `reply_page` for a response outside touch handling. The position of the pressed button does not affect the direction.
 
 ### Action buttons

@@ -31,6 +31,7 @@ impl Egui {
             // Without the update store nothing here works, so say how to
             // turn it on instead of showing a button that does nothing.
             self.back(p, 30., false);
+            self.settings_shortcut_button(app, p);
             let body = format!("{} {}", t(Key::LocalUpdate), t(Key::WebUpdateUnavailable));
             let version = format!("Local Air {}", env!("CARGO_PKG_VERSION"));
             self.dialog_message(p, Dialog::Install, &version, &body);
@@ -69,6 +70,7 @@ impl Egui {
             };
             if let Some((icon, title, body)) = notice {
                 self.back(p, 30., false);
+                self.settings_shortcut_button(app, p);
                 self.dialog_message(p, icon, t(title), t(body));
                 if fw.working() {
                     let center = settings::FOOTER.center();
@@ -94,6 +96,7 @@ impl Egui {
             }
         }
         self.page_header(
+            app,
             p,
             t(if restore {
                 Key::StockRestore

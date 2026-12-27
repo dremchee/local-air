@@ -103,8 +103,27 @@ impl Egui {
         .paint(p);
     }
 
-    pub(super) fn page_header(&self, p: &Painter, title: &str) {
-        Header::new(title, self.icon("back")).paint(p);
+    pub(super) fn settings_shortcut_button(&self, app: &App, p: &Painter) -> bool {
+        let icon = match app.settings_shortcut() {
+            Some(Page::Sensors) => self.icon("home"),
+            Some(Page::Menu) => air_ui::icon::Icon {
+                size: vec2(32., 36.),
+                ..self.icon("quick-settings")
+            },
+            _ => return false,
+        };
+        let center: Pos2 = nav::SETTINGS_SHORTCUT.center().into();
+        p.circle_filled(center, 30., Color32::from_white_alpha(26));
+        icon.paint(p, center - icon.size * 0.5);
+        true
+    }
+
+    pub(super) fn page_header(&self, app: &App, p: &Painter, title: &str) -> Rect {
+        let mut header = Header::new(title, self.icon("back"));
+        if self.settings_shortcut_button(app, p) {
+            header = header.width(480.);
+        }
+        header.paint(p)
     }
 
     pub(super) fn fixed_header(&self) -> Painter {

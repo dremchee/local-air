@@ -17,6 +17,7 @@ mod tap;
 /// Centre of the reference row of a legend that is scrolled to its end.
 pub(crate) const STANDARD_Y: f32 = 668.;
 pub(crate) const BACK: Area = Area::new(0., 0., 120., 120.);
+pub(crate) const SETTINGS_SHORTCUT: Area = Area::new(600., 0., 120., 120.);
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
 pub const MENU_TOP: f32 = layout::HEADER;
@@ -215,6 +216,13 @@ impl Contact {
         self.dragged |= self.scrolling || delta.x.abs().max(delta.y.abs()) >= 20.;
     }
 
+    pub(crate) fn hits_shortcut(self, end: Point) -> bool {
+        !self.dragged
+            && !self.stopped
+            && self.start.inside(SETTINGS_SHORTCUT)
+            && end.inside(SETTINGS_SHORTCUT)
+    }
+
     pub fn back(self, page: Page, end: Point) -> bool {
         !self.scrolling
             && (page.swipes_back(self.start, end)
@@ -382,6 +390,53 @@ impl App {
                 .returns
                 .last()
                 .is_some_and(|r| r.page == Page::Summary && r.to == Page::Forecast)
+    }
+
+    /// Only ordinary settings pages with a free right-hand header slot.
+    /// Setup, confirmations, editors with a save action and dialogs own their navigation.
+    pub(crate) fn settings_shortcut(&self) -> Option<Page> {
+        use crate::{datetime::View as Time, location::View as City, offset::View as Offset};
+        if self.guide_pending() || self.power != Power::Closed {
+            return None;
+        }
+        let available = match self.navigation.page {
+            Page::Menu => return Some(Page::Sensors),
+            Page::Screen
+            | Page::Navigation
+            | Page::Language
+            | Page::AutoOff
+            | Page::OffTimer(_)
+            | Page::Night
+            | Page::Saver
+            | Page::SaverTimer
+            | Page::SaverStyle
+            | Page::SaverOptions(_)
+            | Page::Pm25
+            | Page::Pm25Window
+            | Page::Pm25Interval
+            | Page::Offset(Offset::Sensors | Offset::Visible | Offset::Main | Offset::Reset)
+            | Page::Units(_)
+            | Page::PrivateCloud
+            | Page::MqttInfo
+            | Page::Addons
+            | Page::AddonMenu
+            | Page::About
+            | Page::Diagnostics(
+                Diagnostic::Overview | Diagnostic::Sensor(_) | Diagnostic::System,
+            )
+            | Page::Location(City::Main | City::List) => true,
+            Page::Web => self.connectivity.web.pending.is_none(),
+            Page::Update => !self.maintenance.firmware.working(),
+            Page::DateTime(Time::Main | Time::Zone) => !self.editors.datetime.recovering(),
+            Page::Weather(_) => !self.editors.weather.busy(),
+            _ => false,
+        };
+        available.then_some(Page::Menu)
+    }
+
+    pub(crate) fn follow_settings_shortcut(&mut self, target: Page) {
+        self.clear_navigation_history();
+        self.navigation.step_back(target);
     }
 
     pub(crate) fn clear_navigation_history(&mut self) {
@@ -938,6 +993,13 @@ impl App {
         }
         if !released || contact.dragged {
             return false;
+        }
+        if let Some(target) = self
+            .settings_shortcut()
+            .filter(|_| contact.hits_shortcut(pos))
+        {
+            self.follow_settings_shortcut(target);
+            return true;
         }
         self.tap(start, pos, scroll)
     }

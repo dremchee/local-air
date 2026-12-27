@@ -969,3 +969,72 @@ fn reversing_night_rows_mid_animation_preserves_knob_position_and_restores_the_l
     assert!(app.screen.prefs.night);
     assert_eq!(app.navigation.motion.switch(160., true), 1.);
 }
+
+#[test]
+fn settings_shortcut_returns_to_menu_then_home_and_clears_nested_navigation() {
+    use crate::{datetime, location, screen::options::View, settings::weather};
+    for page in [
+        Page::Screen,
+        Page::SaverOptions(View::FullClock),
+        Page::Offset(crate::offset::View::Sensors),
+        Page::DateTime(datetime::View::Main),
+        Page::DateTime(datetime::View::Zone),
+        Page::Location(location::View::List),
+        Page::Weather(weather::View::Kind),
+        Page::Diagnostics(Diagnostic::Overview),
+        Page::About,
+    ] {
+        let mut app = App::co2();
+        app.navigation.page = Page::Menu;
+        app.navigation.scroll = 125.;
+        app.go_to(page);
+        assert_eq!(app.settings_shortcut(), Some(Page::Menu), "{page:?}");
+        let selected = app.navigation.selected;
+        tap_page(&mut app, 660., 60., Page::Menu, true);
+        assert_eq!(app.navigation.scroll, 0.);
+        assert!(app.navigation.returns.is_empty());
+        assert_eq!(app.settings_shortcut(), Some(Page::Sensors));
+        tap_page(&mut app, 660., 60., Page::Sensors, true);
+        assert_eq!(app.navigation.selected, selected);
+    }
+}
+
+#[test]
+fn settings_shortcut_does_not_claim_confirmation_or_dismiss_setup() {
+    let mut app = App::co2();
+    for page in [
+        Page::DateTime(crate::datetime::View::Time),
+        Page::NightTime(false),
+        Page::Offset(crate::offset::View::Edit),
+        Page::Broker(crate::mqtt_settings::View::Main),
+        Page::Diagnostics(Diagnostic::Screen),
+        Page::Diagnostics(Diagnostic::Processes),
+        Page::Sensors,
+    ] {
+        app.navigation.page = page;
+        assert!(app.settings_shortcut().is_none(), "{page:?}");
+    }
+    app.begin_guide();
+    for down in [true, false] {
+        app.input(Pointer::button(660., 60., down));
+    }
+    assert_eq!(app.navigation.page, Page::Language);
+    assert!(app.guide_pending());
+}
+
+#[test]
+fn settings_shortcut_requires_a_tap_inside_the_button() {
+    let mut app = App::co2();
+    app.navigation.page = Page::Saver;
+    for event in [
+        Pointer::Down(point(660., 60.)),
+        Pointer::Move(point(620., 60.)),
+        Pointer::Up(point(660., 60.)),
+        Pointer::Down(point(660., 60.)),
+        Pointer::Cancel,
+        Pointer::Up(point(660., 60.)),
+    ] {
+        app.input(event);
+    }
+    assert_eq!(app.navigation.page, Page::Saver);
+}

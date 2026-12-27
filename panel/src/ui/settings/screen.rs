@@ -173,7 +173,7 @@ impl Egui {
             Page::AutoOff | Page::OffTimer(_) => Key::AutoScreenOff,
             Page::Night => Key::AutoScreenOff,
             Page::SaverOptions(view) => {
-                self.page_header(p, locale.text(view.title()));
+                self.page_header(app, p, locale.text(view.title()));
                 self.settings_list(app, p, &crate::screen::options::list(view, &prefs));
                 return true;
             }
@@ -183,7 +183,7 @@ impl Egui {
             Page::Navigation => Key::Navigation,
             _ => return false,
         };
-        self.page_header(p, locale.text(title));
+        self.page_header(app, p, locale.text(title));
         if let Some(mut list) = pm25::list(page, &prefs, app.sensors.can_pm25) {
             if page == Page::Pm25 {
                 let (text, tone) = self.pm25_status_text(app);

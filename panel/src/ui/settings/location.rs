@@ -22,6 +22,7 @@ impl Egui {
             View::Results => app.editors.location.search.keyboard.text().trim(),
         };
         self.back(header, 30., app.navigation.page.keyboard());
+        let shortcut = self.settings_shortcut_button(app, header);
         fit_label(
             header,
             130.,
@@ -29,7 +30,7 @@ impl Egui {
             Align2::LEFT_CENTER,
             title,
             Color32::WHITE,
-            if searching { 480. } else { 560. },
+            if searching || shortcut { 480. } else { 560. },
         );
         if view == View::List {
             self.option(

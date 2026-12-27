@@ -75,7 +75,7 @@ impl Egui {
         } else {
             p
         };
-        self.page_header(header, title);
+        self.page_header(app, header, title);
         if view == Diagnostic::Sensor(2) {
             subscript(p, pos2(130., 60.));
         }

@@ -11,6 +11,7 @@ const SLOTS: usize = (SIDE - CLIP).div_ceil(PITCH) + 1;
 pub(super) struct Cache {
     page: Page,
     locale: locale::Locale,
+    shortcut: bool,
     header: Vec<Pixel>,
     rows: [Row; SLOTS],
 }
@@ -48,12 +49,13 @@ impl Egui {
     pub(super) fn draw_scroll(&mut self, app: &App, frame: &mut [Pixel]) {
         let page = app.navigation.page;
         let locale = app.screen.prefs.locale;
+        let shortcut = app.settings_shortcut().is_some();
         let menu = page == Page::Menu;
         let top = if menu { nav::MENU_TOP as usize } else { TOP };
         let mut cache = self
             .scroll_cache
             .take()
-            .filter(|c| c.page == page && c.locale == locale)
+            .filter(|c| c.page == page && c.locale == locale && c.shortcut == shortcut)
             .unwrap_or_else(|| {
                 let mut header = vec![[0; 4]; SIDE * top];
                 self.raster_strip(&mut header, |ui, p| {
@@ -66,6 +68,7 @@ impl Egui {
                 Cache {
                     page,
                     locale,
+                    shortcut,
                     header,
                     rows: Default::default(),
                 }

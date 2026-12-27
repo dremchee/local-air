@@ -15,7 +15,7 @@ impl Egui {
             View::Temperature => Key::Temperature,
             View::Tvoc => Key::Tvoc,
         };
-        self.page_header(p, locale.text(title));
+        self.page_header(app, p, locale.text(title));
         crate::units::list(view, &units, locale, &app.text)
             .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
         true

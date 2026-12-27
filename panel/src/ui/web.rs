@@ -85,7 +85,7 @@ impl Egui {
         let t = |k| app.screen.prefs.locale.text(k);
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_WEB;
-        self.page_header(p, t(Key::WebAccess));
+        self.page_header(app, p, t(Key::WebAccess));
         let enabled = app.screen.prefs.web_enabled;
         app.web_list()
             .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));

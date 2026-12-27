@@ -27,7 +27,7 @@ impl Egui {
             }
             .paint(p, settings::FOOTER);
         } else {
-            self.page_header(p, current.text(Key::Language));
+            self.page_header(app, p, current.text(Key::Language));
         }
         app.language_list().paint(p, self.marks(), |_, _| 0.);
         true

@@ -72,6 +72,7 @@ impl Icons {
         svg!("quick-brightness");
         svg!("quick-brightness-auto");
         svg!("back");
+        svg!("home");
         svg!("battery-frame");
         svg!("about");
         svg!("addons");
@@ -216,7 +217,7 @@ mod tests {
                 "quick-wifi-alert" => [72, 54],
                 "quick-settings" => [65, 74],
                 "quick-brightness" | "quick-brightness-auto" => [80, 80],
-                "back" => [60, 60],
+                "back" | "home" => [60, 60],
                 "battery-frame" => [53, 24],
                 "state_unusable" => [4, 28],
                 "enter" => [15, 26],

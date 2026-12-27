@@ -25,7 +25,7 @@ use air_ui::widget::MenuTile;
 
 impl Egui {
     pub(super) fn menu_header(&self, app: &App, p: &Painter) {
-        self.page_header(p, app.screen.prefs.locale.text(Key::Settings));
+        self.page_header(app, p, app.screen.prefs.locale.text(Key::Settings));
     }
 
     pub(super) fn menu(&self, app: &App, p: &Painter) {

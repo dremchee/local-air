@@ -627,6 +627,7 @@ impl App {
         editor.tick_wheel(now)
     }
     pub fn datetime_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
+        let shortcut = self.settings_shortcut();
         let night = matches!(self.navigation.page, Page::NightTime(_) | Page::Pm25Time(_));
         let parent = match self.navigation.page {
             Page::Pm25Time(_) => Page::Pm25Window,
@@ -730,6 +731,16 @@ impl App {
                 .iter()
                 .all(|p| (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y))
         };
+        if let Some(target) = shortcut.filter(|_| {
+            !contact.dragged
+                && !contact.stopped
+                && start.inside(crate::nav::SETTINGS_SHORTCUT)
+                && pos.inside(crate::nav::SETTINGS_SHORTCUT)
+        }) {
+            e.cancel();
+            self.follow_settings_shortcut(target);
+            return true;
+        }
         if self.navigation.page.swipes_back(start, pos)
             || (!contact.dragged && hit(0., 0., 120., 120.))
         {
