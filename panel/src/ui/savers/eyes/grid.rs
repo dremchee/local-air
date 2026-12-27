@@ -5,7 +5,8 @@ use egui::{ColorImage, Mesh, TextureOptions, Vec2};
 const PITCH: usize = 15;
 const STEP: f32 = PITCH as f32;
 const N: usize = SIDE / PITCH;
-const DECAY_SECONDS: f32 = 0.155;
+const DECAY_SECONDS: f32 = 0.075;
+const TRAIL_STRENGTH: f32 = 0.22;
 
 #[derive(Default, Clone, Copy)]
 struct Cell {
@@ -66,7 +67,7 @@ impl Grid {
         };
         for cell in &mut self.cells {
             cell.peak = cell.light.max(cell.peak * decay);
-            cell.light += 0.6 * (cell.peak - cell.light);
+            cell.light += TRAIL_STRENGTH * (cell.peak - cell.light);
         }
     }
 
@@ -133,7 +134,8 @@ mod tests {
                 grid.persist(Duration::from_millis(i * 150 / frames), 1.);
             }
             let residual = grid.cells[0].light;
-            assert!((0.22..0.24).contains(&residual));
+            // After 150 ms, a fully lit cell adds under 3% to the unlit grid.
+            assert!((0.029..0.03).contains(&residual));
             assert_eq!(grid.cells[1].light, 0.);
             grid.clear();
             grid.persist(Duration::from_millis(150), 1.);
