@@ -231,6 +231,7 @@ fn gauge(p: &Painter, center: Pos2, radius: f32, top: Color32, bottom: Color32) 
 // The clock and calendar change independently of the weather and sensor strip.
 #[derive(PartialEq, Eq)]
 pub(super) struct FlipFace {
+    options: screen::options::Dial,
     outside: Option<forecast::Outside>,
     locale: locale::Locale,
     readings: Option<[String; 5]>,
@@ -239,19 +240,45 @@ pub(super) struct FlipFace {
 
 impl FlipFace {
     pub(super) fn same_header(&self, other: &Self) -> bool {
-        self.outside == other.outside && self.readings.is_some() == other.readings.is_some()
+        self.options.hide_weather == other.options.hide_weather
+            && self.outside == other.outside
+            && self.readings.is_some() == other.readings.is_some()
     }
 }
 
 impl Egui {
     pub(super) fn flip_face(&self, app: &App) -> FlipFace {
         let prefs = &app.screen.prefs;
+        let options = if prefs.saver == 2 {
+            prefs.saver_options.flip
+        } else {
+            Default::default()
+        };
+        // Hidden values must not invalidate the cached face on a new sample.
         FlipFace {
-            outside: self.outside(app),
+            options,
+            outside: if options.hide_weather {
+                None
+            } else {
+                self.outside(app)
+            },
             locale: prefs.locale,
-            readings: (prefs.saver == 2)
-                .then(|| std::array::from_fn(|i| self.saver_reading(app, i).to_owned())),
-            colors: std::array::from_fn(|i| self.light_color(i)),
+            readings: (prefs.saver == 2).then(|| {
+                std::array::from_fn(|i| {
+                    if options.hidden[i] {
+                        String::new()
+                    } else {
+                        self.saver_reading(app, i).to_owned()
+                    }
+                })
+            }),
+            colors: std::array::from_fn(|i| {
+                if options.hidden[i] {
+                    Color32::TRANSPARENT
+                } else {
+                    self.light_color(i)
+                }
+            }),
         }
     }
 
@@ -311,10 +338,7 @@ impl Egui {
             };
         }
         if kind == screen::EYES {
-            let readings = std::array::from_fn(|i| app.adjusted_value(i));
-            self.saver_motion
-                .eyes
-                .update(now, readings, screen.prefs.units.china);
+            self.saver_motion.eyes.sample(app, now);
             return;
         }
         let date = self.display_time(app).map(|d| d.date());
@@ -419,7 +443,13 @@ impl Egui {
     }
 
     fn analog_clock(&self, app: &App, p: &Painter) {
-        if let Some(weather) = self.outside(app) {
+        let options = app.screen.prefs.saver_options.analog;
+        let weather = if options.hide_weather {
+            None
+        } else {
+            self.outside(app)
+        };
+        if let Some(weather) = weather {
             weather.draw_sky(p, pos2(85., 85.), 88);
             let font = crate::ui::widgets::fit_font(p, &weather.temp, 48., 120.);
             p.text(
@@ -451,6 +481,9 @@ impl Egui {
             (1, pos2(215., 360.)),
             (2, pos2(505., 360.)),
         ] {
+            if options.hidden[i] {
+                continue;
+            }
             let color = self.light_color(i);
             gauge(p, center, 71., color, color);
             sensor_label(app.screen.prefs.locale, p, center - vec2(0., 17.), i);
@@ -463,26 +496,43 @@ impl Egui {
             text(p, center + vec2(0., 16.), value, size, WHITE);
         }
         let climate = pos2(360., 505.);
-        gauge(p, climate, 71., self.light_color(4), self.light_color(3));
-        p.line_segment(
-            [pos2(310., 505.), pos2(410., 505.)],
-            (2., color::variant::MUTED_SAVER),
-        );
-        text(
-            p,
-            pos2(360., 482.),
-            &format!("{}°", self.saver_reading(app, 4)),
-            30.,
-            WHITE,
-        );
-        text(
-            p,
-            pos2(360., 528.),
-            &format!("{}%", self.saver_reading(app, 3)),
-            30.,
-            WHITE,
-        );
-
+        match (options.hidden[4], options.hidden[3]) {
+            (false, false) => {
+                gauge(p, climate, 71., self.light_color(4), self.light_color(3));
+                p.line_segment(
+                    [pos2(310., 505.), pos2(410., 505.)],
+                    (2., color::variant::MUTED_SAVER),
+                );
+                text(
+                    p,
+                    pos2(360., 482.),
+                    &format!("{}°", self.saver_reading(app, 4)),
+                    30.,
+                    WHITE,
+                );
+                text(
+                    p,
+                    pos2(360., 528.),
+                    &format!("{}%", self.saver_reading(app, 3)),
+                    30.,
+                    WHITE,
+                );
+            }
+            (true, true) => {}
+            (temp_hidden, _) => {
+                let (i, suffix) = if temp_hidden { (3, "%") } else { (4, "°") };
+                let color = self.light_color(i);
+                gauge(p, climate, 71., color, color);
+                sensor_label(app.screen.prefs.locale, p, climate - vec2(0., 17.), i);
+                text(
+                    p,
+                    climate + vec2(0., 16.),
+                    &format!("{}{suffix}", self.saver_reading(app, i)),
+                    30.,
+                    WHITE,
+                );
+            }
+        }
         if !app.screen.clock_unavailable {
             for (hand, turns) in self.hands.iter().zip(self.saver_motion.hands.turns) {
                 hand.paint(p, turns);
@@ -500,7 +550,9 @@ impl Egui {
                 WHITE,
             );
         }
-        self.flip_weather(p, face);
+        if !face.options.hide_weather {
+            self.flip_weather(p, face);
+        }
     }
     pub(super) fn flip_digits(&self, app: &App, frame: &mut [Pixel]) {
         let screen = &app.screen;
@@ -591,8 +643,12 @@ impl Egui {
 
     pub(super) fn flip_sensors(&self, p: &Painter, face: &FlipFace) {
         let readings = face.readings.is_some();
-        for (j, i) in [0, 1, 2, 4, 3].into_iter().enumerate() {
-            let x = 80. + 140. * j as f32;
+        let visible = [0, 1, 2, 4, 3]
+            .into_iter()
+            .filter(|&i| !face.options.hidden[i]);
+        let step = 700. / visible.clone().count().max(1) as f32;
+        for (j, i) in visible.enumerate() {
+            let x = 10. + step * (j as f32 + 0.5);
             let color = face.colors[i];
             sensor_label(
                 face.locale,

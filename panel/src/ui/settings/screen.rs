@@ -172,6 +172,11 @@ impl Egui {
             Page::Screen => Key::Screen,
             Page::AutoOff | Page::OffTimer(_) => Key::AutoScreenOff,
             Page::Night => Key::AutoScreenOff,
+            Page::SaverOptions(view) => {
+                self.page_header(p, locale.text(view.title()));
+                self.settings_list(app, p, &crate::screen::options::list(view, &prefs));
+                return true;
+            }
             Page::Saver => Key::ScreenSaver,
             Page::SaverTimer => Key::SaverDelay,
             Page::Navigation => Key::Navigation,
@@ -202,7 +207,51 @@ impl Egui {
                 // The rows that scroll up stay below the title.
                 within = p.with_clip_rect(Rect::from(crate::settings::LIST));
             }
-            self.settings_list(app, &within, &list);
+            if page == Page::Saver {
+                use crate::screen::{
+                    options::MORE_WIDTH,
+                    pages::{saver_name, Action},
+                };
+                let marks = self.marks();
+                let own = app.addon_saver_active();
+                list.paint_with(
+                    &within,
+                    marks,
+                    |_, on| f32::from(on),
+                    |index, row| {
+                        let Some(Action::Saver(kind)) = list.items[index].action else {
+                            return;
+                        };
+                        if !matches!(list.items[index].line, Line::Custom) {
+                            return;
+                        }
+                        let chosen = !own && prefs.saver_kind() == kind;
+                        let more = row.right() - MORE_WIDTH / 2.;
+                        let y = row.center().y;
+                        within.rect_filled(row, air_ui::layout::RADIUS, color::SURFACE);
+                        let left = row.left() + air_ui::layout::INSET;
+                        fit_label(
+                            &within,
+                            left,
+                            y,
+                            Align2::LEFT_CENTER,
+                            locale.text(saver_name(kind)),
+                            WHITE,
+                            row.width() - MORE_WIDTH - 104.,
+                        );
+                        if chosen {
+                            marks
+                                .check
+                                .paint(&within, pos2(more - 84., row.top() + 29.));
+                        }
+                        for dx in [-13., 0., 13.] {
+                            within.circle_filled(pos2(more + dx, y), 3.5, Color32::from_gray(215));
+                        }
+                    },
+                );
+            } else {
+                self.settings_list(app, &within, &list);
+            }
         }
         true
     }

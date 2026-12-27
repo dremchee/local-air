@@ -159,6 +159,7 @@ impl App {
             Page::Pm25Interval | Page::Pm25Window => self.navigation.go_back(Page::Pm25),
             Page::Saver | Page::AutoOff => self.navigation.step_back(Page::Screen),
             Page::SaverTimer => self.navigation.step_back(Page::Saver),
+            Page::SaverOptions(view) => self.navigation.step_back(view.parent()),
             Page::OffTimer(_) => self.navigation.step_back(Page::AutoOff),
             Page::Night => self.navigation.go_back(Page::AutoOff),
             Page::Diagnostics(view) => {
@@ -401,6 +402,7 @@ impl App {
                 self.pm25_action(action);
             }
             Page::Units(view) => return self.units_input(view, start, pos),
+            Page::SaverOptions(view) => return self.saver_options_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
             Page::OffTimer(adapter) if row(0) => {
                 let Some(right) = Segments::Power.pick(start, pos) else {
@@ -429,6 +431,19 @@ impl App {
                 else {
                     return false;
                 };
+                if let crate::screen::pages::Action::Saver(kind) = action {
+                    use crate::screen::options::{View, MORE_WIDTH};
+                    if let Some(view) = View::for_saver(kind) {
+                        let more = |at: Point| at.x >= settings::LIST.max.x - MORE_WIDTH;
+                        if more(start) != more(pos) {
+                            return false;
+                        }
+                        if more(pos) {
+                            self.navigation.page = Page::SaverOptions(view);
+                            return true;
+                        }
+                    }
+                }
                 self.screen_action(action);
             }
             Page::History if info => self.open_legend(),

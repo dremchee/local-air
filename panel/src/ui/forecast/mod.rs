@@ -2,7 +2,7 @@
 mod aqi;
 #[cfg(test)]
 mod home_tests;
-mod sky;
+pub(super) mod sky;
 pub(in crate::ui) mod view;
 pub(super) use view::Outside;
 

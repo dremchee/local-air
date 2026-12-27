@@ -1,0 +1,280 @@
+//! Per-face preferences are independent of which screensaver is selected.
+use super::{Preferences, EYES};
+use crate::{
+    app::App,
+    input::geometry::Point,
+    locale::{Key, Locale},
+    nav::Page,
+    settings, SENSORS,
+};
+use air_ui::widget::list::{Item, Line, List};
+use serde::{Deserialize, Serialize};
+
+pub const MORE_WIDTH: f32 = 84.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Clock {
+    Wake,
+    #[default]
+    Always,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sleep {
+    #[default]
+    One,
+    Two,
+    Five,
+    Never,
+}
+
+impl Sleep {
+    pub fn seconds(self) -> Option<u64> {
+        match self {
+            Self::One => Some(60),
+            Self::Two => Some(120),
+            Self::Five => Some(300),
+            Self::Never => None,
+        }
+    }
+
+    fn label(self, locale: Locale) -> String {
+        self.seconds().map_or_else(
+            || locale.text(Key::Never).into(),
+            |s| format!("{} {}", s / 60, locale.text(Key::MinuteShort)),
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Dial {
+    pub hide_weather: bool,
+    pub hidden: [bool; 5],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Options {
+    pub clock: Clock,
+    pub weather: bool,
+    pub reading: Option<usize>,
+    pub changes: bool,
+    pub shadow: bool,
+    pub sleep: Sleep,
+    pub analog: Dial,
+    pub flip: Dial,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            clock: Clock::Always,
+            weather: true,
+            reading: Some(air_offsets::CO2),
+            changes: true,
+            shadow: true,
+            sleep: Sleep::One,
+            analog: Dial::default(),
+            flip: Dial::default(),
+        }
+    }
+}
+
+impl Options {
+    pub(crate) fn visible_reading(&self, prefs: &Preferences) -> Option<usize> {
+        self.reading
+            .filter(|&i| prefs.hidden_cards.get(i) == Some(&false))
+    }
+
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Eyes,
+    Analog,
+    Flip,
+    Clock,
+    Reading,
+    Sleep,
+}
+
+impl View {
+    pub fn for_saver(kind: u8) -> Option<Self> {
+        match kind {
+            EYES => Some(Self::Eyes),
+            0 => Some(Self::Analog),
+            2 => Some(Self::Flip),
+            _ => None,
+        }
+    }
+
+    pub fn parent(self) -> Page {
+        match self {
+            Self::Clock | Self::Reading | Self::Sleep => Page::SaverOptions(Self::Eyes),
+            _ => Page::Saver,
+        }
+    }
+
+    pub fn title(self) -> Key {
+        match self {
+            Self::Eyes => Key::Eyes,
+            Self::Analog => Key::AnalogClock,
+            Self::Flip => Key::FlipClockWithReadings,
+            Self::Clock => Key::SaverClock,
+            Self::Reading => Key::SaverReading,
+            Self::Sleep => Key::SaverSleep,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    Open(View),
+    Weather,
+    Changes,
+    Shadow,
+    Sensor(usize),
+    Clock(Clock),
+    Reading(Option<usize>),
+    Sleep(Sleep),
+}
+
+impl Clock {
+    fn label(self) -> Key {
+        match self {
+            Self::Always => Key::SaverAlways,
+            Self::Wake => Key::SaverWake,
+            Self::Never => Key::Never,
+        }
+    }
+}
+
+pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
+    let locale = prefs.locale;
+    let t = |key| locale.text(key);
+    let o = &prefs.saver_options;
+    let selected = o.visible_reading(prefs);
+    let link = |v: View, value| {
+        Item::new(
+            Line::Link {
+                name: t(v.title()),
+                value,
+            },
+            Action::Open(v),
+        )
+    };
+    let choice = |name, chosen, action| {
+        Item::new(
+            Line::Choice {
+                name,
+                detail: "",
+                chosen,
+            },
+            action,
+        )
+    };
+    let switch = |name, on, action| {
+        Item::new(
+            Line::Switch {
+                name,
+                on,
+                available: true,
+            },
+            action,
+        )
+    };
+    let reading = |i: Option<usize>| match i {
+        None => t(Key::Disabled),
+        Some(air_offsets::CO2) => "CO2",
+        Some(i) => t(crate::sensor::name(SENSORS[i])),
+    };
+    let items = match view {
+        View::Eyes => vec![
+            link(View::Clock, t(o.clock.label()).into()),
+            switch(t(Key::SaverWeather), o.weather, Action::Weather),
+            link(View::Reading, reading(selected).into()),
+            switch(t(Key::SaverChanges), o.changes, Action::Changes),
+            switch(t(Key::SaverShadow), o.shadow, Action::Shadow),
+            link(View::Sleep, o.sleep.label(locale)),
+        ],
+        View::Clock => [Clock::Always, Clock::Wake, Clock::Never]
+            .into_iter()
+            .map(|mode| choice(t(mode.label()).into(), o.clock == mode, Action::Clock(mode)))
+            .collect(),
+        View::Sleep => [Sleep::One, Sleep::Two, Sleep::Five, Sleep::Never]
+            .into_iter()
+            .map(|s| choice(s.label(locale), o.sleep == s, Action::Sleep(s)))
+            .collect(),
+        View::Reading => (0..SENSORS.len())
+            .filter(|&i| !prefs.hidden_cards[i])
+            .map(Some)
+            .chain([None])
+            .map(|i| choice(reading(i).into(), selected == i, Action::Reading(i)))
+            .collect(),
+        View::Analog | View::Flip => {
+            let dial = if view == View::Analog {
+                o.analog
+            } else {
+                o.flip
+            };
+            let mut rows = vec![switch(
+                t(Key::SaverWeather),
+                !dial.hide_weather,
+                Action::Weather,
+            )];
+            rows.extend(
+                (0..SENSORS.len())
+                    .map(|i| switch(reading(Some(i)), !dial.hidden[i], Action::Sensor(i))),
+            );
+            rows
+        }
+    };
+    List::new(settings::LIST_ROWS, items)
+}
+
+impl App {
+    pub(crate) fn saver_options_input(&mut self, view: View, start: Point, end: Point) -> bool {
+        let rows = list(view, &self.screen.prefs);
+        let Some(&action) = rows.tap(start, end) else {
+            return false;
+        };
+        // Use the displayed state, including switches backed by a hide flag.
+        if let Some(i) = rows
+            .items
+            .iter()
+            .position(|item| item.action == Some(action))
+        {
+            if let Line::Switch { on, .. } = rows.items[i].line {
+                self.navigation.motion.switched(rows.row(i).center().y, !on);
+            }
+        }
+        let o = &mut self.screen.prefs.saver_options;
+        let dial = if view == View::Analog {
+            &mut o.analog
+        } else {
+            &mut o.flip
+        };
+        match action {
+            Action::Open(page) => self.navigation.page = Page::SaverOptions(page),
+            Action::Weather if view == View::Eyes => o.weather = !o.weather,
+            Action::Changes => o.changes = !o.changes,
+            Action::Shadow => o.shadow = !o.shadow,
+            Action::Weather => dial.hide_weather = !dial.hide_weather,
+            Action::Sensor(i) => dial.hidden[i] = !dial.hidden[i],
+            Action::Clock(mode) => o.clock = mode,
+            Action::Sleep(sleep) => o.sleep = sleep,
+            Action::Reading(reading) => o.reading = reading,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;

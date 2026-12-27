@@ -1,6 +1,7 @@
 //! Local display policy. Sensor collection always runs, even in Off mode.
 pub mod auto_light;
 mod fade;
+pub mod options;
 pub mod pages;
 pub use crate::app::preferences::{
     Effect, Preferences, EFFECTS, EYES, NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS,

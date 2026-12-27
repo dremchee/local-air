@@ -1,7 +1,7 @@
 use crate::{app::forecast::data::Sky, ui::icons};
 use egui::{Color32, ColorImage, Id, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 
-pub(super) fn draw(p: &Painter, center: Pos2, size: u16, sky: Sky) {
+pub(in crate::ui) fn draw(p: &Painter, center: Pos2, size: u16, sky: Sky) {
     macro_rules! svg {
         ($name:literal) => {
             ($name, icons::artwork!("weather/", $name))

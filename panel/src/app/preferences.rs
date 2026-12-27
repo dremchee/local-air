@@ -93,6 +93,11 @@ pub struct Preferences {
     pub saver: u8,
     #[serde(default)]
     pub eyes: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::screen::options::Options::is_default"
+    )]
+    pub saver_options: crate::screen::options::Options,
     /// The screensaver of the add-on stands in for the one above, which shows
     /// again while the add-on is missing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -148,6 +153,7 @@ impl Default for Preferences {
             manual: 20,
             saver: 1,
             eyes: false,
+            saver_options: Default::default(),
             addon_saver: false,
             addon_saver_id: 0,
             saver_min: 5,
@@ -231,6 +237,10 @@ impl Preferences {
             offsets: self.offsets,
         };
         display.valid()
+            && self
+                .saver_options
+                .reading
+                .is_none_or(|i| i < crate::SENSORS.len())
             && self.clock.valid()
             && self.units.valid()
             && self.hidden_cards.get(self.card) == Some(&false)

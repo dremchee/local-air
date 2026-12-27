@@ -221,7 +221,7 @@ impl Egui {
     }
 }
 
-fn temperature(prefs: &Preferences, n: i16) -> String {
+pub(in crate::ui) fn temperature(prefs: &Preferences, n: i16) -> String {
     crate::ui::degrees(prefs.units.convert(Sensor::Temperature, n.into()))
 }
 

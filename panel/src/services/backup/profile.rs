@@ -92,6 +92,8 @@ pub(crate) struct Settings {
     addon_saver: Option<AddonSaver>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pm25_schedule: Option<Schedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saver_options: Option<crate::screen::options::Options>,
 }
 
 impl From<Preferences> for Settings {
@@ -121,6 +123,7 @@ impl From<Preferences> for Settings {
                 id: if p.addon_saver { p.addon_saver_id } else { 0 },
             }),
             pm25_schedule: Some(p.pm25.into()),
+            saver_options: Some(p.saver_options),
         }
     }
 }
@@ -147,6 +150,9 @@ impl Settings {
         }
         if let Some(addon) = self.addon_saver.as_ref().filter(|a| a.selected) {
             p.select_addon_saver(addon.id);
+        }
+        if let Some(options) = self.saver_options {
+            p.saver_options = options;
         }
         p.saver_min = self.saver_min;
         p.adapter_min = self.adapter_min;

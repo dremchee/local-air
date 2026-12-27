@@ -138,6 +138,7 @@ fn addon_saver_and_night_schedule_travel_and_old_files_leave_them_alone() {
     use air_offsets::profile::pm25::Night;
     let mut source = App::co2();
     source.screen.prefs.select_saver(2);
+    source.screen.prefs.saver_options.weather = false;
     source.screen.prefs.select_addon_saver(u64::MAX - 1);
     let pm25 = &mut source.screen.prefs.pm25;
     pm25.choose_interval(Night::Quarterly, 30);
@@ -152,9 +153,13 @@ fn addon_saver_and_night_schedule_travel_and_old_files_leave_them_alone() {
     restore(&mut nav, &new).unwrap();
     assert_eq!(nav.screen.prefs, source.screen.prefs);
 
-    // A file from an earlier version says nothing about either.
+    // Missing fields in older backups leave newer preferences intact.
     let mut old = new.clone();
     old.as_object_mut().unwrap().remove("addon_saver").unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("saver_options")
+        .unwrap();
     old.as_object_mut()
         .unwrap()
         .remove("pm25_schedule")

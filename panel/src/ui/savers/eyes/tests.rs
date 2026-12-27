@@ -52,6 +52,49 @@ fn missing_samples_and_pauses_invalidate_the_baseline() {
 }
 
 #[test]
+fn clock_stays_centered_with_or_without_weather() {
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    for h24 in [true, false] {
+        ui.app.screen.prefs.clock.h24 = h24;
+        state["forecast"]["status"] = "ready".into();
+        ui.app.observe(&state).unwrap();
+        ui.render(&mut frame).unwrap();
+        let header = frame[..150 * SIDE].to_vec();
+        let lit = |pixel: &Pixel| pixel[0] > 64;
+        assert!(header
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .any(|row| row[..220].iter().any(lit)));
+        state["forecast"]["status"] = "offline".into();
+        ui.app.observe(&state).unwrap();
+        ui.render(&mut frame).unwrap();
+        let mut clock = (0..SIDE).filter(|&x| {
+            frame[..header.len()]
+                .as_chunks::<SIDE>()
+                .0
+                .iter()
+                .any(|row| lit(&row[x]))
+        });
+        let center = (clock.next().unwrap() + clock.next_back().unwrap()) / 2;
+        assert!(center.abs_diff(SIDE / 2) <= 5, "clock center {center}");
+        for (before, after) in header
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .zip(frame.as_chunks::<SIDE>().0)
+        {
+            assert!(!after[..220].iter().any(lit));
+            assert_eq!(before[220..], after[220..]);
+        }
+    }
+}
+
+#[test]
 fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.select_saver(screen::EYES);
@@ -63,6 +106,7 @@ fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     assert!(ui.egui.saver_animating(&ui.app));
+    assert!(pixels[..150 * SIDE].iter().all(|p| p[..3] == [0; 3]));
     let initial = pixels.clone();
     for (i, lux) in [7, 7, 7, 4, 4, 4].into_iter().enumerate() {
         let now = SAMPLE * i as u32;
@@ -92,19 +136,49 @@ fn sensor_expressions_follow_valid_readings_and_respect_the_pm_scale() {
     readings[CO2] = Some(3000.);
     readings[PM25] = Some(35.);
     readings[TVOC] = Some(1250.);
-    face.update(Duration::ZERO, readings, true);
+    face.update(Duration::ZERO, readings, true, None, Default::default());
     assert_eq!((face.tired, face.squint, face.wary), (1., 0., 1.));
-    face.update(Duration::from_secs(1), readings, false);
+    face.update(
+        Duration::from_secs(1),
+        readings,
+        false,
+        None,
+        Default::default(),
+    );
     assert!(face.squint > 0.3);
-    face.update(Duration::from_secs(3), [None; 5], false);
+    face.update(
+        Duration::from_secs(3),
+        [None; 5],
+        false,
+        None,
+        Default::default(),
+    );
     assert!(face.tired.max(face.wary).max(face.squint) < 0.01);
     readings[CO2] = Some(900.);
-    face.update(Duration::from_secs(4), readings, false);
+    face.update(
+        Duration::from_secs(4),
+        readings,
+        false,
+        None,
+        Default::default(),
+    );
     assert!(face.greeting.is_none());
     readings[CO2] = Some(1500.);
-    face.update(Duration::from_secs(5), readings, false);
+    face.update(
+        Duration::from_secs(5),
+        readings,
+        false,
+        None,
+        Default::default(),
+    );
     readings[CO2] = Some(900.);
-    face.update(Duration::from_secs(6), readings, false);
+    face.update(
+        Duration::from_secs(6),
+        readings,
+        false,
+        None,
+        Default::default(),
+    );
     face.greet(Duration::from_secs(7));
     assert_eq!(face.greeting, Some(Duration::from_secs(6)));
 }
@@ -156,4 +230,193 @@ fn gradual_shadow_can_deepen_from_focus_to_a_single_wink() {
     assert_eq!(face.greeting, Some(SAMPLE * 21));
     assert!(face.focus.is_none());
     assert_eq!((face.light_focuses, face.light_winks), (1, 1));
+}
+
+#[test]
+fn sleep_is_relative_to_entry_and_a_shadow_starts_another_minute() {
+    let mut face = Face::default();
+    let start = Duration::from_secs(180);
+    let at = |seconds| start + Duration::from_secs(seconds);
+    for (sec, sleep, header) in [
+        (0, 0., 1.),
+        (7, 0., 0.),
+        (58, 0., 0.),
+        (59, 0.5, 0.),
+        (60, 1., 0.),
+    ] {
+        face.update(at(sec), [None; 5], false, None, Default::default());
+        assert_eq!(face.activity.sleep(), sleep);
+        assert_eq!(face.activity.header(start, at(sec)), header);
+    }
+    for i in 0..6 {
+        let now = at(61) + SAMPLE * i;
+        face.poll_light(now, || Some(if i < 3 { 10 } else { 3 }));
+        face.update(now, [None; 5], false, None, Default::default());
+    }
+    for (sec, sleep, header) in [(63, 0., 1.), (69, 0., 0.), (120, 0., 0.), (122, 1., 0.)] {
+        face.update(at(sec), [None; 5], false, None, Default::default());
+        assert_eq!(face.activity.sleep(), sleep);
+        assert_eq!(face.activity.header(start, at(sec)), header);
+    }
+}
+
+#[test]
+fn glances_follow_changes_without_replaying_noise_or_missing_samples() {
+    use air_offsets::{HUMIDITY, TEMPERATURE};
+    let t = Duration::from_secs;
+    for (i, delta) in [
+        (CO2, 300.),
+        (PM25, 15.),
+        (TVOC, 150.),
+        (HUMIDITY, 8.),
+        (TEMPERATURE, 2.),
+    ] {
+        let mut activity = Activity::default();
+        let mut readings = [None; 5];
+        for (sec, value) in [
+            (0, Some(0.)),
+            (1, None),
+            (2, Some(delta)),
+            (3, Some(delta + 1.)),
+        ] {
+            readings[i] = value;
+            activity.observe(t(sec), readings, None);
+            assert!(activity.glance(t(sec)).is_none());
+        }
+        readings[i] = Some(delta * 2.);
+        activity.observe(t(4), readings, None);
+        assert_eq!(activity.glance(t(5)), Some((Change::Room(i), 1.)));
+        readings[i] = Some(0.);
+        for sec in [10, 25] {
+            activity.observe(t(sec), readings, None);
+            assert!(activity.glance(t(sec)).is_none());
+        }
+    }
+    let mut activity = Activity::default();
+    for (sec, weather) in [
+        (0, Some((Sky::Sun, 10))),
+        (1, None),
+        (2, Some((Sky::Sun, 12))),
+    ] {
+        activity.observe(t(sec), [None; 5], weather);
+        assert!(activity.glance(t(sec)).is_none());
+    }
+    for (sec, sky) in [(3, Sky::Snow), (23, Sky::Snow)] {
+        activity.observe(
+            t(sec),
+            [None; 5],
+            Some((sky, if sec == 3 { 12 } else { 9 })),
+        );
+        assert_eq!(activity.glance(t(sec + 1)), Some((Change::Weather, 1.)));
+    }
+}
+
+#[test]
+fn header_keeps_weather_clock_and_available_co2_even_during_sleep() {
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let lit = |frame: &[Pixel]| {
+        frame[..150 * SIDE]
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .any(|row| row[510..].iter().any(|pixel| pixel[0] > 64))
+    };
+    ui.app.observe(&state).unwrap();
+    ui.render(&mut pixels).unwrap();
+    assert!(!lit(&pixels));
+    state["sensors"]["co2"] = serde_json::json!({"status":"collecting","value":747});
+    ui.app.observe(&state).unwrap();
+    for hidden in [false, true, false] {
+        ui.app.screen.prefs.hidden_cards[CO2] = hidden;
+        ui.render(&mut pixels).unwrap();
+        assert_eq!(lit(&pixels), !hidden);
+    }
+    let top = pixels[..150 * SIDE].to_owned();
+    for seconds in [8, 61] {
+        ui.app.tick_ui(Duration::from_secs(seconds));
+        ui.render(&mut pixels).unwrap();
+        assert!(pixels[..top.len()] == top);
+    }
+    ui.app.screen.prefs.saver_options.reading = None;
+    ui.render(&mut pixels).unwrap();
+    assert!(!lit(&pixels));
+}
+
+#[test]
+fn eyes_and_sleep_marks_center_only_when_the_last_header_item_disappears() {
+    use screen::options::Clock;
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    state["sensors"]["co2"] = serde_json::json!({"status":"collecting","value":747});
+    ui.app.observe(&state).unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    for seconds in [0, 61] {
+        ui.app.tick_ui(Duration::from_secs(seconds));
+        let mut render = |clock, weather, reading| {
+            let options = &mut ui.app.screen.prefs.saver_options;
+            options.clock = clock;
+            options.weather = weather;
+            options.reading = reading;
+            ui.render(&mut frame).unwrap();
+            let header = frame[..150 * SIDE].iter().any(|pixel| pixel[0] > 64);
+            let rows = frame[150 * SIDE..]
+                .as_chunks::<SIDE>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| row.iter().any(|pixel| pixel[0] > 64))
+                .map(|(y, _)| y)
+                .collect::<Vec<_>>();
+            (header, rows)
+        };
+        let (header, center) = render(Clock::Never, false, None);
+        assert!(!header && !center.is_empty());
+        let lower: Vec<_> = center.iter().map(|y| y + 60).collect();
+        for args in [
+            (Clock::Always, false, None),
+            (Clock::Never, true, None),
+            (Clock::Never, false, Some(CO2)),
+            (Clock::Always, true, Some(CO2)),
+        ] {
+            let (header, rows) = render(args.0, args.1, args.2);
+            assert!(header);
+            assert_eq!(rows, lower);
+        }
+        let (header, rows) = render(Clock::Never, false, Some(TVOC));
+        assert!(!header);
+        assert_eq!(rows, center);
+    }
+}
+
+#[test]
+fn disabling_reactions_keeps_the_weather_visible_and_skips_light_samples() {
+    use screen::options::Sleep;
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let o = &mut ui.app.screen.prefs.saver_options;
+    o.changes = false;
+    o.shadow = false;
+    o.sleep = Sleep::Never;
+    for (sec, value) in [(0, 10), (310, 210)] {
+        let now = Duration::from_secs(sec);
+        state["sensors"]["pm25"]["value"] = value.into();
+        ui.app.observe(&state).unwrap();
+        ui.app.tick_ui(now);
+        ui.egui.update_saver_motion(&ui.app);
+        ui.egui
+            .poll_eyes_light(&ui.app, now, || panic!("shadow detection is off"));
+        let face = &ui.egui.saver_motion.eyes;
+        assert!(face.weather.is_some());
+        assert_eq!(face.activity.sleep(), 0.);
+        assert!(face.activity.glance(now).is_none());
+        assert_eq!(face.squint, 0.);
+    }
 }

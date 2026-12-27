@@ -45,7 +45,7 @@ pub fn effect_name(effect: Effect) -> Key {
     }
 }
 
-fn saver_name(saver: u8) -> Key {
+pub(crate) fn saver_name(saver: u8) -> Key {
     [
         Key::AnalogClock,
         Key::FlipClock,
@@ -214,11 +214,16 @@ pub fn list(
                 .map(|(id, _)| *id);
             let own = chosen.is_some();
             for saver in SAVERS {
-                items.push(choice(
-                    locale.text(saver_name(saver)).into(),
-                    !own && prefs.saver_kind() == saver,
-                    Action::Saver(saver),
-                ));
+                let action = Action::Saver(saver);
+                items.push(if super::options::View::for_saver(saver).is_some() {
+                    Item::new(Line::Custom, action)
+                } else {
+                    choice(
+                        locale.text(saver_name(saver)).into(),
+                        !own && prefs.saver_kind() == saver,
+                        action,
+                    )
+                });
             }
             for &(id, name) in savers {
                 let selected = chosen == Some(id);

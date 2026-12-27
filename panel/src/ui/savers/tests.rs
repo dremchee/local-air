@@ -130,8 +130,8 @@ fn all_clocks_share_the_demo_weather_and_clear_it_when_unavailable() {
     offline["forecast"]["status"] = json!("offline");
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.screen.mode = screen::Mode::Saver;
-    for kind in 0..=2 {
-        ui.app.screen.prefs.saver = kind;
+    for kind in [0, 1, 2, screen::EYES] {
+        ui.app.screen.prefs.select_saver(kind);
         ui.app.observe(&ready).unwrap();
         let weather = ui.egui.outside(&ui.app).unwrap();
         assert_eq!(weather.temp, "-6°");
@@ -193,10 +193,10 @@ fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_fe
         );
         assert_eq!(demo.app.history_quarter(), elapsed / 900);
         assert!(demo.app.outdoor_key().is_none());
-        for kind in [0, 1, 2] {
+        for kind in [0, 1, 2, screen::EYES] {
             for ui in [&mut demo, &mut live] {
                 ui.app.screen.mode = screen::Mode::Saver;
-                ui.app.screen.prefs.saver = kind;
+                ui.app.screen.prefs.select_saver(kind);
             }
             demo.render(&mut pixels).unwrap();
             live.render(&mut reference).unwrap();
@@ -290,4 +290,27 @@ fn color_retarget_starts_at_current_tint() {
     c.update(D::from_millis(1500), Color32::GREEN, false);
     assert_eq!(c.current, Color32::GREEN);
     assert!(c.start.is_none());
+}
+
+#[test]
+fn hidden_weather_and_sensor_changes_do_not_invalidate_the_flip_face() {
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    ui.app.observe(&state).unwrap();
+    ui.app.screen.mode = screen::Mode::Saver;
+    ui.app.screen.prefs.select_saver(2);
+    let options = &mut ui.app.screen.prefs.saver_options.flip;
+    options.hide_weather = true;
+    options.hidden[0] = true;
+    ui.egui.update_saver_motion(&ui.app);
+    let first = ui.egui.flip_face(&ui.app);
+    assert!(first.outside.is_none());
+    state["sensors"]["pm25"]["value"] = json!(5);
+    state["forecast"]["status"] = json!("offline");
+    ui.app.observe(&state).unwrap();
+    ui.app.tick_ui(D::from_secs(1));
+    ui.egui.update_saver_motion(&ui.app);
+    assert!(first == ui.egui.flip_face(&ui.app));
+    ui.app.screen.prefs.saver_options.flip.hidden[0] = false;
+    assert!(first != ui.egui.flip_face(&ui.app));
 }

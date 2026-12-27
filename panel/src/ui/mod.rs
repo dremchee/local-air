@@ -347,7 +347,7 @@ impl Egui {
                         return;
                     }
                     if eyes {
-                        self.paint_eyes(p, level);
+                        self.paint_eyes(app, p, level);
                         return;
                     }
                     if self.gpu_active() {

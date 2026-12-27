@@ -93,6 +93,7 @@ pub enum Page {
     NightTime(bool),
     Saver,
     SaverTimer,
+    SaverOptions(crate::screen::options::View),
     Navigation,
     Pm25,
     Pm25Interval,
