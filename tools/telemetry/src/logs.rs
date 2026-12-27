@@ -2,7 +2,8 @@
 use super::*;
 use std::collections::HashMap;
 const PAGES: &str = "Sensors Summary Quick Menu History Legend TvocHelp Light Screen AutoOff
-OffTimer Night NightTime Saver SaverTimer Battery Pm25 Language About Diagnostics Plus
+OffTimer Night NightTime Saver SaverTimer SaverOptions Eyes Analog Flip Clock Reading Sleep
+Battery Pm25 Language About Diagnostics Plus
 Forecast Iot Automation Update Location PrivateCloud Web MqttInfo Broker Reset Wifi Offset
 Units DateTime true false Overview System Processes Sensor Main List Search Results Format Auth Input Host
 Port Suffix Username Password Confirm Name Security Details Error Edit Keyboard Visible ResetCo2
@@ -378,6 +379,7 @@ mod tests {
             ("app/settings/weather/mod.rs", "View"),
             ("app/settings/location/mod.rs", "View"),
             ("app/settings/datetime/mod.rs", "View"),
+            ("app/settings/screen/options.rs", "View"),
             ("app/settings/about/diagnostics.rs", "Diagnostic"),
         ] {
             let found = variants(file, name);
@@ -387,6 +389,8 @@ mod tests {
             }
         }
         assert_eq!(page_name("Addon(0)"), "Addon(0)");
+        assert_eq!(page_name("SaverOptions(Eyes)"), "SaverOptions(Eyes)");
+        assert_eq!(page_name("SaverOptions(Unknown)"), "?");
         assert_eq!(page_name("home-network"), "?");
     }
     #[test]
