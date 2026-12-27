@@ -15,7 +15,7 @@ case "$*" in
     "--check --usb")
         exec cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
-        exec cargo run --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- "$@" ;;
+        ;;
     "--package v"[0-9]*)
         export LOCAL_AIR_TAG="$2" MACOSX_DEPLOYMENT_TARGET=11.0 ;;
     ""|"--check"|"--watch"|"--tour"|"--tour "*) ;;
@@ -23,25 +23,31 @@ case "$*" in
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
-cargo build --release --locked --offline -p air-service -p local-air-preview \
-    --bin air-service --bin local-air-preview --example forecast
-bin=../target/release
-"$bin/examples/forecast" "$build/forecast"
-"$bin/air-service" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
-for window in 24h 30d; do
-    "$bin/air-service" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
-done
-if [ "${1:-}" = --tour ]; then
-    command -v ffmpeg >/dev/null || { echo "ffmpeg required" >&2; exit 1; }
-    "$target/release/local-air-preview" --tour "$build" ../site/screens.toml ../site/content/public/screens ${2:+"$2"}
-    exit 0
-fi
-if [ "${1:-}" = --check ]; then
-    cargo test --release --locked --offline -p local-air-preview
-    # The other ignored tests need a device, the stand or a project.
-    DEMO_DATA="$build" cargo test --release --locked --offline -p local-air-preview -- --ignored \
-        controls::tests:: sidebar::tests:: tests::replay_navigation project::tests::
-    exit 0
+if [ "${1:-}" = --usb ]; then
+    # Run inside a separate bundle so the live monitor has the same Dock icon.
+    app="$build/Local Air Preview.app"
+    cargo build --release --locked --offline -p local-air-preview
+else
+    cargo build --release --locked --offline -p air-service -p local-air-preview \
+        --bin air-service --bin local-air-preview --example forecast
+    bin=../target/release
+    "$bin/examples/forecast" "$build/forecast"
+    "$bin/air-service" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
+    for window in 24h 30d; do
+        "$bin/air-service" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
+    done
+    if [ "${1:-}" = --tour ]; then
+        command -v ffmpeg >/dev/null || { echo "ffmpeg required" >&2; exit 1; }
+        "$target/release/local-air-preview" --tour "$build" ../site/screens.toml ../site/content/public/screens ${2:+"$2"}
+        exit 0
+    fi
+    if [ "${1:-}" = --check ]; then
+        cargo test --release --locked --offline -p local-air-preview
+        # The other ignored tests need a device, the stand or a project.
+        DEMO_DATA="$build" cargo test --release --locked --offline -p local-air-preview -- --ignored \
+            controls::tests:: sidebar::tests:: tests::replay_navigation project::tests::
+        exit 0
+    fi
 fi
 version=1
 if [ "${1:-}" = --package ]; then
@@ -51,8 +57,11 @@ fi
 name=$(basename "$app" .app)
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/forecast"
-cp "$build/forecast/ready.json" "$resources/forecast/"
-cp "$build/"*.json "$resources/"
+sh scripts/simulator-icon.sh "$resources/LocalAir.icns"
+if [ "${1:-}" != --usb ]; then
+    cp "$build/forecast/ready.json" "$resources/forecast/"
+    cp "$build/"*.json "$resources/"
+fi
 rm -rf "$resources/packages"
 preview=$target/release/local-air-preview
 if [ "${1:-}" = --watch ]; then
@@ -69,6 +78,7 @@ mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>CFBundleIconFile</key><string>LocalAir.icns</string>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>local-air-preview</string>
 <key>CFBundleIdentifier</key><string>local.air.local-air-preview</string>
@@ -79,6 +89,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [ "${1:-}" = --usb ]; then
+    "$app/Contents/MacOS/local-air-preview" "$@"
+    exit 0
+fi
 if [ "${1:-}" = --package ]; then
     cp ../LICENSE ../crates/LICENSE-APACHE "$resources/"
     sh ../tools/notices.sh "$resources" simulator

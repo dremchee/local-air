@@ -53,6 +53,8 @@ Check **Device** for the add-ons installed on the CGS1. **Package to a file** sa
 
 ### Running from source
 
+The website, the device web interface and the Mac simulator use the same [fan icon](../site/content/public/favicon.svg). The web interface embeds it in the page so it works offline. The [Mac icon script](scripts/simulator-icon.sh) creates `LocalAir.icns` with sizes from 16 to 1024 pixels.
+
 The [preview script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/Local Air Preview.app`. Its window dependencies stay out of the CGS1 build. The `--watch` option (`make emulator`) runs until the window closes. Use the physical LCD for final checks of touch input, power and system actions.
 
 Dragging with the left button held simulates finger movement. From the readings, a swipe right or the → key opens the summary, and a swipe left or ← opens the quick menu. Tapping the bars opens the history, and tapping the number opens an explanation. Esc returns to the readings.

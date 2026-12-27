@@ -25,7 +25,12 @@ export default defineConfig({
       },
     },
   ],
-  define: { __VUE_OPTIONS_API__: false },
+  define: {
+    __VUE_OPTIONS_API__: false,
+    'import.meta.env.VITE_ICON': JSON.stringify(
+      readFileSync(new URL('../site/content/public/favicon.svg', import.meta.url)).toString('base64'),
+    ),
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,

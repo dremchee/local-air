@@ -47,7 +47,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { releaseVersion?: st
   lang: 'en',
   appearance: 'dark',
   base,
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=3' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=4' }]],
   srcDir: 'content',
   vite: {
     resolve: {

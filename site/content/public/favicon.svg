@@ -1,12 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="-180 -180 360 360">
+  <title>Local Air</title>
   <style>
-    rect { fill: #0d0d0d }
-    path { fill: #dedede }
     @media (prefers-color-scheme: dark) {
-      rect { fill: #d6d6d6 }
-      path { fill: #0d0d0d }
+      #disc { fill: white }
+      #rotor { fill: black }
     }
   </style>
-  <rect width="32" height="32" rx="7"/>
-  <path fill-rule="evenodd" d="M6 26 13.5 6h5L26 26h-5l-1.4-4h-7.2L11 26zm7.6-8h4.8L16 11z"/>
+  <circle id="disc" r="177" fill="black"/>
+  <g id="rotor" fill="white">
+    <circle r="21"/>
+    <path id="blade" d="M-28.5-15.5C-68-61-62-140 3-140C31-140 55-125 54-105C53-80 0-88-28.5-15.5Z"/>
+    <use xlink:href="#blade" transform="rotate(72)"/>
+    <use xlink:href="#blade" transform="rotate(144)"/>
+    <use xlink:href="#blade" transform="rotate(216)"/>
+    <use xlink:href="#blade" transform="rotate(288)"/>
+  </g>
 </svg>
