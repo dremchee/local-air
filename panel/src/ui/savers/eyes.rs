@@ -280,6 +280,43 @@ impl Egui {
         Some((face.shadow.baseline?, face.light_focuses, face.light_winks))
     }
 
+    fn reading_icon(&self, app: &App, p: &Painter, center: Pos2, sensor: usize) {
+        use crate::Sensor;
+        let tint = self.sensor_color(app, sensor).lerp_to_gamma(WHITE, 0.32);
+        let name = match SENSORS[sensor] {
+            Sensor::Humidity => "humidity",
+            Sensor::Temperature => "temperature",
+            Sensor::Co2 => "dialog-air",
+            Sensor::Pm25 => {
+                for (x, y, radius) in [
+                    (-12., -11., 3.),
+                    (3., -15., 4.),
+                    (15., -5., 3.),
+                    (-2., -1., 5.),
+                    (-15., 6., 3.5),
+                    (11., 10., 4.5),
+                    (-4., 15., 2.5),
+                ] {
+                    p.circle_filled(center + vec2(x, y), radius, tint);
+                }
+                return;
+            }
+            Sensor::Tvoc => {
+                let stroke = egui::Stroke::new(3.2_f32, tint);
+                for offset in [vec2(0., -16.), vec2(-14., 9.), vec2(14., 9.)] {
+                    p.line_segment([center + offset * 0.34, center + offset * 0.74], stroke);
+                    p.circle_stroke(center + offset, 4.2, stroke);
+                }
+                p.circle_stroke(center, 5.5, stroke);
+                return;
+            }
+        };
+        let mut icon = self.icon(name);
+        icon.size = vec2(46., 46.);
+        icon.tint = tint;
+        icon.paint(p, center - icon.size * 0.5);
+    }
+
     pub(in crate::ui) fn paint_eyes(&self, app: &App, p: &Painter, level: f32) {
         let face = &self.saver_motion.eyes;
         use screen::options::Clock;
@@ -334,10 +371,11 @@ impl Egui {
         }
         if let Some((sensor, value, unit)) = reading {
             let p = painter(1.);
-            sensor_label(prefs.locale, &p, pos2(602., 56.), sensor);
+            self.reading_icon(app, &p, pos2(527., y), sensor);
+            sensor_label(prefs.locale, &p, pos2(626., 56.), sensor);
             let reading = format!("{value} {unit}");
-            let font = widgets::fit_font(&p, &reading, 30., 176.);
-            p.text(pos2(602., 91.), Align2::CENTER_CENTER, reading, font, WHITE);
+            let font = widgets::fit_font(&p, &reading, 30., 132.);
+            p.text(pos2(626., 91.), Align2::CENTER_CENTER, reading, font, WHITE);
         }
     }
 }

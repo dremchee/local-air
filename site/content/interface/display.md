@@ -39,7 +39,7 @@ Open **Style** to select a screen saver, then go back. **Settings** appears belo
 
 All four screen savers fade in through black. Touch the screen to return to the previous page. This first touch only dismisses the screen saver.
 
-**Eyes** blinks and looks around. White squares on a fixed grid fade gradually, leaving a short trail as the eyes move. The eyelids droop with rising CO₂ and squint with rising PM2.5. Higher TVOC makes the eyes glance sideways. The eyes adapt to the last few seconds of ambient light, even at manual brightness. A lingering light shadow draws their gaze to the center. A deeper shadow prompts a wink and a smile with stars. The sensor cannot tell which side someone is on or how close they are. Shadows never wake a blank screen.
+**Eyes** blinks and looks around. The icon beside the indoor reading follows the same color scale as the home screen. White squares on a fixed grid fade gradually, leaving a short trail as the eyes move. The eyelids droop with rising CO₂ and squint with rising PM2.5. Higher TVOC makes the eyes glance sideways. The eyes adapt to the last few seconds of ambient light, even at manual brightness. A lingering light shadow draws their gaze to the center. A deeper shadow prompts a wink and a smile with stars. The sensor cannot tell which side someone is on or how close they are. Shadows never wake a blank screen.
 
 The clocks share the same local time. The analogue second hand moves smoothly between positions, and flip-clock digits animate during a change. A short press of the power button blanks or wakes the display. A long press opens the power menu, where shutting down requires a separate confirmation.
 

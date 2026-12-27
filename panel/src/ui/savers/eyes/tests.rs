@@ -423,3 +423,33 @@ fn disabling_reactions_keeps_the_weather_visible_and_skips_light_samples() {
         assert_eq!(face.squint, 0.);
     }
 }
+
+#[test]
+fn each_reading_has_an_icon_clear_of_the_clock_and_value() {
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    for (key, value) in KEYS.into_iter().zip([999., 3000., 5000., 100., -20.5]) {
+        state["sensors"][key] = serde_json::json!({"status":"collecting","value":value});
+    }
+    ui.app.observe(&state).unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    ui.app.screen.prefs.clock.h24 = false;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let lit = |x: std::ops::Range<usize>, pixels: &[Pixel]| {
+        pixels[..SIDE * 130].chunks_exact(SIDE).any(|row| {
+            row[x.clone()]
+                .iter()
+                .any(|px| px[..3].iter().any(|&v| v > 64))
+        })
+    };
+    for i in 0..SENSORS.len() {
+        ui.app.screen.prefs.saver_options.reading = Some(i);
+        ui.render(&mut frame).unwrap();
+        assert!(lit(504..550, &frame), "icon for {}", KEYS[i]);
+        assert!(!lit(495..503, &frame));
+        assert!(!lit(550..555, &frame));
+        assert!(lit(560..700, &frame));
+        assert!(!lit(700..SIDE, &frame));
+    }
+}
