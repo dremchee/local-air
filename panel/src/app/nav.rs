@@ -585,6 +585,7 @@ impl App {
             Page::Diagnostics(Diagnostic::Overview) => 4. * settings::PITCH,
             Page::Diagnostics(Diagnostic::Processes) => self.processes_limit(),
             Page::About => self.about.max_scroll.get(),
+            Page::SaverOptions(crate::screen::options::View::Eyes) => settings::PITCH,
             Page::SaverStyle => {
                 let count = crate::screen::SAVERS.len() + self.addons.savers().count();
                 if count <= 6 {

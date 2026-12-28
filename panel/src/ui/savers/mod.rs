@@ -188,19 +188,15 @@ fn text(p: &Painter, center: Pos2, s: &str, size: f32, color: Color32) {
     );
 }
 
-fn sensor_label(locale: locale::Locale, p: &Painter, center: Pos2, i: usize) {
-    sensor_label_at(locale, p, center, Align2::CENTER_CENTER, i);
-}
-
-fn sensor_label_at(locale: locale::Locale, p: &Painter, mut origin: Pos2, align: Align2, i: usize) {
+fn sensor_label(locale: locale::Locale, p: &Painter, mut origin: Pos2, i: usize) {
     // The device's Roboto subset has no U+2082.
     let co2 = i == air_offsets::CO2;
-    if co2 && align == Align2::CENTER_CENTER {
+    if co2 {
         origin.x -= 5.;
     }
     let label = p.text(
         origin,
-        align,
+        Align2::CENTER_CENTER,
         locale.text(LABELS[i]),
         FontId::proportional(24.),
         color::variant::MUTED_SAVER,

@@ -246,7 +246,7 @@ mod tests {
                 "button_history" | "poweroff" => [80, 80],
                 "enlarge_left" | "enlarge_mid" | "enlarge_right" => [92, 202],
                 "loading" => [100, 100],
-                "temperature" | "humidity" => [32, 32],
+                "temperature" | "humidity" => [46, 46],
                 "web" | "navigation" | "addons" => [56, 56],
                 n if n.starts_with("dialog-") => [88, 88],
                 _ => panic!("missing size check for {name}"),

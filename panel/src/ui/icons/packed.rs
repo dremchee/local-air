@@ -65,7 +65,7 @@ mod tests {
                     .with_extension("bin");
                 let bytes = fs::read(&path).unwrap();
                 let sizes: &[Option<u16>] = if folder == "weather" {
-                    &[Some(68), Some(88), Some(90), Some(98), Some(106)]
+                    &[Some(48), Some(68), Some(88), Some(90), Some(98), Some(106)]
                 } else {
                     &[None]
                 };
@@ -90,7 +90,8 @@ mod tests {
         assert!(decode(&icon[..icon.len() - 1], Some(106)).is_err());
         let mut bad = icon.to_vec();
         bad[9] ^= 0xff;
-        assert!(decode(&bad, Some(68)).is_err());
+        assert!(decode(&bad, None).is_err());
+        bad.copy_from_slice(icon);
         bad[..2].copy_from_slice(&721u16.to_le_bytes());
         assert!(decode(&bad, None).is_err());
     }

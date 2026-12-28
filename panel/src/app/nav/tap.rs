@@ -9,7 +9,7 @@ impl App {
         match action {
             Action::Open(page) => {
                 // The list of screensavers may scroll, from its top.
-                if page == Page::SaverStyle {
+                if matches!(page, Page::SaverStyle | Page::SaverOptions(_)) {
                     self.navigation.scroll = 0.;
                 }
                 self.navigation.page = page;
@@ -162,7 +162,12 @@ impl App {
                 self.navigation.scroll = 0.;
                 self.navigation.step_back(Page::Saver);
             }
-            Page::SaverOptions(view) => self.navigation.step_back(view.parent()),
+            Page::SaverOptions(view) => {
+                if view == crate::screen::options::View::Eyes {
+                    self.navigation.scroll = 0.;
+                }
+                self.navigation.step_back(view.parent());
+            }
             Page::OffTimer(_) => self.navigation.step_back(Page::AutoOff),
             Page::Night => self.navigation.go_back(Page::AutoOff),
             Page::Diagnostics(view) => {

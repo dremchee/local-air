@@ -201,12 +201,15 @@ impl Face {
         );
         let tilt = -0.07 * interest + 0.022 * x + 0.03 * hop;
         let rotate = egui::emath::Rot2::from_angle(tilt);
+        let b = t % 10.7;
+        let blink = [2.26, 4.97, 5.32, 9.36]
+            .into_iter()
+            .map(|a| pulse(b, a, a + 0.245, 0.084, 0.144))
+            .fold(0., f32::max);
+        // Air quality affects the expression without stretching one eye more than the other.
+        let height =
+            128. * (1. + 0.02 * breath + 0.14 * focus - 0.68 * tired) * (1. - 0.66 * squint);
         for s in [-1., 1.] {
-            let b = (t + 0.016 * s) % 10.7;
-            let blink = [2.26, 4.97, 5.32, 9.36]
-                .into_iter()
-                .map(|a| pulse(b, a, a + 0.245, 0.084, 0.144))
-                .fold(0., f32::max);
             let wink = if s > 0. {
                 pulse(age, 0., 0.68, 0.105, 0.2)
             } else {
@@ -217,19 +220,13 @@ impl Face {
                 .max(sleep)
                 .max(1. - opening);
             let smile = joy * (1. - wink);
-            let asym = interest * s;
-            let offset = vec2(138. * s, asym * 6. + s * 20. * wary);
+            let offset = vec2(138. * s, s * 6. * (interest + wary));
             let eye = center + offset;
             let angle = tilt + s * (tired * 0.16 - 0.024 - 0.29 * squint - 0.13 * wary);
             let scale = if s > 0. { 0.95 } else { 1. };
             let open = (1. - closed) * (1. - smile);
             let w = 93. + open * ((102. + 2. * breath) * scale - 93.);
-            let height = 128.
-                * scale
-                * (1. - 0.012 * asym + 0.02 * breath + 0.14 * focus - 0.68 * tired)
-                * (1. - 0.66 * squint)
-                * (1. - 0.32 * wary * s);
-            let h = 17. + open * (height.max(24.) - 17.);
+            let h = 17. + open * ((height * scale).max(24.) - 17.);
             let curve = 52. * smile + 34. * wink - 34. * sleep - 29. * tired + 28. * squint;
             let inverse = egui::emath::Rot2::from_angle(-angle);
             let r = w.min(h) * 0.72;
@@ -297,13 +294,13 @@ impl Egui {
             Sensor::Co2 => "dialog-air",
             Sensor::Pm25 => {
                 for (x, y, radius) in [
-                    (-12., -11., 3.),
-                    (3., -15., 4.),
-                    (15., -5., 3.),
+                    (-12., -11., 3.5),
+                    (3., -15., 4.5),
+                    (15., -5., 3.5),
                     (-2., -1., 5.),
-                    (-15., 6., 3.5),
+                    (-15., 6., 4.),
                     (11., 10., 4.5),
-                    (-4., 15., 2.5),
+                    (-4., 15., 3.),
                 ] {
                     p.circle_filled(center + vec2(x, y), radius, tint);
                 }
@@ -369,7 +366,7 @@ impl Egui {
             clock_alpha
         };
         let mut grid = face.grid.borrow_mut();
-        grid.clear();
+        grid.clear(options.grid);
         if eyes > 0. {
             face.draw_eyes(&mut grid, level, header, glance);
         }
@@ -438,27 +435,35 @@ impl Egui {
         if eyes == 0. {
             return;
         }
+        let value_size = 32.;
+        let value_offset = vec2(33., 0.);
         if let Some((sky, temp)) = face.weather {
             let p = painter(eyes);
-            forecast::sky::draw(&p, pos2(64., y), 68, sky);
+            let center = pos2(55., y);
+            forecast::sky::draw(&p, center, 48, sky);
             let temp = forecast::view::temperature(prefs, temp);
-            let font = widgets::fit_font(&p, &temp, 36., 110.);
-            p.text(pos2(108., y), Align2::LEFT_CENTER, temp, font, WHITE);
+            let font = widgets::fit_font(&p, &temp, value_size, 110.);
+            p.text(
+                center + value_offset,
+                Align2::LEFT_CENTER,
+                temp,
+                font,
+                WHITE,
+            );
         }
         if let Some((sensor, value, unit)) = reading {
             let p = painter(eyes);
-            self.reading_icon(app, &p, pos2(527., y), sensor);
-            let left = 560.;
-            sensor_label_at(
-                prefs.locale,
-                &p,
-                pos2(left, 56.),
-                Align2::LEFT_CENTER,
-                sensor,
-            );
+            let center = pos2(525., y);
+            self.reading_icon(app, &p, center, sensor);
             let reading = format!("{value} {unit}");
-            let font = widgets::fit_font(&p, &reading, 30., 132.);
-            p.text(pos2(left, 91.), Align2::LEFT_CENTER, reading, font, WHITE);
+            let font = widgets::fit_font(&p, &reading, value_size, 140.);
+            p.text(
+                center + value_offset,
+                Align2::LEFT_CENTER,
+                reading,
+                font,
+                WHITE,
+            );
         }
     }
 }

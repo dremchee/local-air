@@ -12,6 +12,41 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum GridSize {
+    Large,
+    #[default]
+    Medium,
+    Small,
+}
+
+impl GridSize {
+    pub(crate) const ALL: [Self; 3] = [Self::Large, Self::Medium, Self::Small];
+
+    pub(crate) fn cells(self) -> usize {
+        match self {
+            Self::Large => 48,
+            Self::Medium => 60,
+            Self::Small => 72,
+        }
+    }
+
+    pub(crate) fn label(self, locale: Locale) -> String {
+        let key = match self {
+            Self::Large => Key::GridLarge,
+            Self::Medium => Key::GridMedium,
+            Self::Small => Key::GridSmall,
+        };
+        let n = self.cells();
+        format!("{} · {n}×{n}", locale.text(key))
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Clock {
     Wake,
     #[default]
@@ -30,6 +65,8 @@ pub enum Sleep {
 }
 
 impl Sleep {
+    pub(crate) const ALL: [Self; 4] = [Self::One, Self::Two, Self::Five, Self::Never];
+
     pub fn seconds(self) -> Option<u64> {
         match self {
             Self::One => Some(60),
@@ -39,7 +76,7 @@ impl Sleep {
         }
     }
 
-    fn label(self, locale: Locale) -> String {
+    pub(crate) fn label(self, locale: Locale) -> String {
         self.seconds().map_or_else(
             || locale.text(Key::Never).into(),
             |s| format!("{} {}", s / 60, locale.text(Key::MinuteShort)),
@@ -59,7 +96,7 @@ pub enum FullClockDelay {
 }
 
 impl FullClockDelay {
-    const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::FiveSeconds,
         Self::FifteenSeconds,
         Self::ThirtySeconds,
@@ -77,7 +114,7 @@ impl FullClockDelay {
         }
     }
 
-    fn label(self, locale: Locale) -> String {
+    pub(crate) fn label(self, locale: Locale) -> String {
         match self.seconds() {
             None => locale.text(Key::Never).into(),
             Some(60) => format!("1 {}", locale.text(Key::MinuteShort)),
@@ -100,6 +137,8 @@ pub struct Dial {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Options {
+    #[serde(skip_serializing_if = "GridSize::is_default")]
+    pub grid: GridSize,
     pub clock: Clock,
     #[serde(skip_serializing_if = "FullClockDelay::is_default")]
     pub full_clock_delay: FullClockDelay,
@@ -117,6 +156,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            grid: GridSize::default(),
             clock: Clock::Always,
             full_clock_delay: FullClockDelay::default(),
             date: false,
@@ -151,6 +191,7 @@ pub enum View {
     Eyes,
     Analog,
     Flip,
+    Grid,
     Clock,
     FullClock,
     Reading,
@@ -170,7 +211,9 @@ impl View {
     pub fn parent(self) -> Page {
         match self {
             Self::FullClock => Page::SaverOptions(Self::Clock),
-            Self::Clock | Self::Reading | Self::Sleep => Page::SaverOptions(Self::Eyes),
+            Self::Grid | Self::Clock | Self::Reading | Self::Sleep => {
+                Page::SaverOptions(Self::Eyes)
+            }
             _ => Page::Saver,
         }
     }
@@ -180,6 +223,7 @@ impl View {
             Self::Eyes => Key::Eyes,
             Self::Analog => Key::AnalogClock,
             Self::Flip => Key::FlipClockWithReadings,
+            Self::Grid => Key::SaverGrid,
             Self::Clock => Key::SaverClock,
             Self::FullClock => Key::SaverFullClock,
             Self::Reading => Key::SaverReading,
@@ -196,6 +240,7 @@ pub(crate) enum Action {
     Changes,
     Shadow,
     Sensor(usize),
+    Grid(GridSize),
     Clock(Clock),
     FullClock(FullClockDelay),
     Reading(Option<usize>),
@@ -203,7 +248,9 @@ pub(crate) enum Action {
 }
 
 impl Clock {
-    fn label(self) -> Key {
+    pub(crate) const ALL: [Self; 3] = [Self::Always, Self::Wake, Self::Never];
+
+    pub(crate) fn label(self) -> Key {
         match self {
             Self::Always => Key::SaverAlways,
             Self::Wake => Key::SaverWake,
@@ -256,12 +303,13 @@ pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
             link(View::Clock, t(o.clock.label()).into()),
             switch(t(Key::SaverWeather), o.weather, Action::Weather),
             link(View::Reading, reading(selected).into()),
+            link(View::Grid, o.grid.label(locale)),
             switch(t(Key::SaverChanges), o.changes, Action::Changes),
             switch(t(Key::SaverShadow), o.shadow, Action::Shadow),
             link(View::Sleep, o.sleep.label(locale)),
         ],
         View::Clock => {
-            let mut rows: Vec<_> = [Clock::Always, Clock::Wake, Clock::Never]
+            let mut rows: Vec<_> = Clock::ALL
                 .into_iter()
                 .map(|mode| choice(t(mode.label()).into(), o.clock == mode, Action::Clock(mode)))
                 .collect();
@@ -287,6 +335,10 @@ pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
             }
             rows
         }
+        View::Grid => GridSize::ALL
+            .into_iter()
+            .map(|size| choice(size.label(locale), o.grid == size, Action::Grid(size)))
+            .collect(),
         View::FullClock => FullClockDelay::ALL
             .into_iter()
             .map(|delay| {
@@ -297,7 +349,7 @@ pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
                 )
             })
             .collect(),
-        View::Sleep => [Sleep::One, Sleep::Two, Sleep::Five, Sleep::Never]
+        View::Sleep => Sleep::ALL
             .into_iter()
             .map(|s| choice(s.label(locale), o.sleep == s, Action::Sleep(s)))
             .collect(),
@@ -330,7 +382,10 @@ pub(crate) fn list(view: View, prefs: &Preferences) -> List<'static, Action> {
 
 impl App {
     pub(crate) fn saver_options_input(&mut self, view: View, start: Point, end: Point) -> bool {
-        let rows = list(view, &self.screen.prefs);
+        let mut rows = list(view, &self.screen.prefs);
+        if view == View::Eyes {
+            rows = rows.scrolled(settings::LIST, self.navigation.scroll);
+        }
         let Some(&action) = rows.tap(start, end) else {
             return false;
         };
@@ -364,6 +419,7 @@ impl App {
                     .motion
                     .rearrange(&rows, &list(view, &self.screen.prefs));
             }
+            Action::Grid(size) => o.grid = size,
             Action::FullClock(delay) => o.full_clock_delay = delay,
             Action::Sleep(sleep) => o.sleep = sleep,
             Action::Reading(reading) => o.reading = reading,

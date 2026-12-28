@@ -174,7 +174,14 @@ impl Egui {
             Page::Night => Key::AutoScreenOff,
             Page::SaverOptions(view) => {
                 self.page_header(app, p, locale.text(view.title()));
-                self.settings_list(app, p, &crate::screen::options::list(view, &prefs));
+                let list = crate::screen::options::list(view, &prefs);
+                if view == crate::screen::options::View::Eyes {
+                    let area = crate::settings::LIST;
+                    let within = p.with_clip_rect(Rect::from(area));
+                    self.settings_list(app, &within, &list.scrolled(area, app.visual_scroll()));
+                } else {
+                    self.settings_list(app, p, &list);
+                }
                 return true;
             }
             Page::Saver => Key::ScreenSaver,

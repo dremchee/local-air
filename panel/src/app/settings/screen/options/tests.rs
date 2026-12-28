@@ -53,12 +53,43 @@ fn settings_follow_the_selected_style_and_are_absent_for_plain_flip() {
 }
 
 #[test]
+fn eyes_grid_choices_persist_and_sleep_is_reachable_by_scrolling() {
+    use crate::input::geometry::point;
+    let mut app = App::default();
+    app.screen.prefs.select_saver(EYES);
+    app.navigation.page = Page::SaverOptions(View::Eyes);
+    tap(&mut app, 180., 460.);
+    assert_eq!(app.navigation.page, Page::SaverOptions(View::Grid));
+    for (index, size) in GridSize::ALL.into_iter().enumerate() {
+        tap(&mut app, 180., 160. + index as f32 * settings::PITCH);
+        let raw = serde_json::to_value(app.screen.prefs).unwrap();
+        let prefs: Preferences = serde_json::from_value(raw).unwrap();
+        assert_eq!(prefs.saver_options.grid, size);
+    }
+    tap(&mut app, 60., 60.);
+    assert_eq!(app.navigation.page, Page::SaverOptions(View::Eyes));
+    let at = std::time::Duration::from_millis;
+    app.input_at(Pointer::button(360., 600., true), at(1000));
+    app.input_at(Pointer::Move(point(360., 200.)), at(1300));
+    app.input_at(Pointer::button(360., 200., false), at(1600));
+    app.tick_ui(at(4000));
+    assert_eq!(app.navigation.scroll, settings::PITCH);
+    tap(&mut app, 180., 660.);
+    assert_eq!(app.navigation.page, Page::SaverOptions(View::Sleep));
+    tap(&mut app, 60., 60.);
+    assert_eq!(app.navigation.scroll, settings::PITCH);
+    tap(&mut app, 60., 60.);
+    assert_eq!(app.navigation.scroll, 0.);
+}
+
+#[test]
 fn existing_profiles_keep_a_permanent_header_and_custom_settings_round_trip() {
     let mut prefs = Preferences::default();
     let original = serde_json::to_value(prefs).unwrap();
     assert!(original.get("saver_options").is_none());
     prefs = serde_json::from_value(original).unwrap();
     assert_eq!(prefs.saver_options.clock, Clock::Always);
+    assert_eq!(prefs.saver_options.grid, GridSize::Medium);
     assert!(prefs.saver_options.weather);
     assert_eq!(prefs.saver_options.reading, Some(air_offsets::CO2));
     prefs.saver_options.clock = Clock::Never;
@@ -76,8 +107,8 @@ fn existing_profiles_keep_a_permanent_header_and_custom_settings_round_trip() {
 fn switch_animation_follows_the_visible_state_of_each_face() {
     use std::time::Duration;
     for (view, y) in [
-        (View::Eyes, 460.),
         (View::Eyes, 560.),
+        (View::Eyes, 660.),
         (View::Flip, 160.),
         (View::Analog, 660.),
     ] {

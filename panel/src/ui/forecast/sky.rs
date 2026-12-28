@@ -61,7 +61,7 @@ mod tests {
             Sky::Haze,
             Sky::Wind,
         ];
-        for size in [68, 88, 90, 98, 106] {
+        for size in [48, 68, 88, 90, 98, 106] {
             let frame = || {
                 ctx.run_ui(Default::default(), |ui| {
                     for sky in skies {

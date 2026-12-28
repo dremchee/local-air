@@ -103,13 +103,19 @@ fn header_fades_the_gaps_without_darkening_unlit_tiles() {
     ui.app.screen.prefs.select_saver(screen::EYES);
     ui.app.screen.mode = screen::Mode::Saver;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.render(&mut frame).unwrap();
-    // Sample the left margin, clear of the weather and the moving eyes.
-    let gap = |y: usize| frame[y * SIDE][0];
-    let tile = |y: usize| frame[y * SIDE + 7];
-    assert_eq!(frame[7 * SIDE], tile(247));
-    assert_eq!(tile(157), tile(247));
-    assert!(gap(7) > gap(157) && gap(157) > gap(247));
+    for size in screen::options::GridSize::ALL {
+        ui.app.screen.prefs.saver_options.grid = size;
+        ui.render(&mut frame).unwrap();
+        // Sample the left margin, clear of the weather and the moving eyes.
+        let pitch = SIDE / size.cells();
+        let middle = pitch / 2;
+        let row = |y: usize| y / pitch * pitch + middle;
+        let gap = |y| frame[row(y) * SIDE][0];
+        let tile = |y| frame[row(y) * SIDE + middle];
+        assert_eq!(frame[middle * SIDE], tile(247));
+        assert_eq!(tile(157), tile(247));
+        assert!(gap(7) > gap(157) && gap(157) > gap(247));
+    }
 }
 
 #[test]
@@ -148,6 +154,34 @@ fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     assert!(!ui.egui.saver_animating(&ui.app));
     assert_eq!(ui.egui.eyes_light_status(&ui.app), None);
     assert!(ui.egui.saver_motion.eyes.greeting.is_none());
+}
+
+#[test]
+fn tvoc_keeps_eye_heights_close_even_mid_blink() {
+    let mut ui = Preview::new().unwrap();
+    let mut state = crate::app::forecast::tests::state();
+    state["sensors"] = serde_json::json!({"tvoc":{"status":"collecting","value":1500}});
+    ui.app.observe(&state).unwrap();
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.mode = screen::Mode::Saver;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    for ms in [0, 950] {
+        ui.app.tick_ui(Duration::from_millis(ms));
+        ui.render(&mut frame).unwrap();
+        // At these two phases the eyes lie on opposite sides of the midpoint.
+        let height = |columns: std::ops::Range<usize>| {
+            frame[150 * SIDE..]
+                .chunks_exact(SIDE)
+                .filter(|row| row[columns.clone()].iter().any(|pixel| pixel[0] > 128))
+                .count()
+        };
+        let left = height(0..SIDE / 2);
+        let right = height(SIDE / 2..SIDE);
+        assert!(
+            right > 0 && left.abs_diff(right) <= 30,
+            "{ms} ms: {left} vs {right}"
+        );
+    }
 }
 
 #[test]
@@ -356,12 +390,14 @@ fn header_keeps_weather_clock_and_available_co2_even_during_sleep() {
         ui.render(&mut pixels).unwrap();
         assert_eq!(lit(&pixels), !hidden);
     }
-    let first_lit = |rows: std::ops::Range<usize>| {
-        (555..700)
-            .find(|&x| rows.clone().any(|y| pixels[y * SIDE + x][0] > 64))
-            .unwrap()
+    // Compare the digits only. The unit can have descenders.
+    let digit_bounds = |columns: std::ops::Range<usize>| {
+        let mut rows = (0..150).filter(|&y| columns.clone().any(|x| pixels[y * SIDE + x][0] > 64));
+        (rows.next().unwrap(), rows.next_back().unwrap())
     };
-    assert!(first_lit(40..70).abs_diff(first_lit(76..110)) <= 2);
+    let (top, bottom) = digit_bounds(88..136);
+    let (start, end) = digit_bounds(558..616);
+    assert!(top.abs_diff(start) <= 1 && bottom.abs_diff(end) <= 1);
     let top = pixels[..150 * SIDE].to_owned();
     for seconds in [8, 61] {
         ui.app.tick_ui(Duration::from_secs(seconds));
@@ -513,44 +549,57 @@ fn full_clock_waits_for_quiet_sleep_and_yields_to_glances_and_shadows() {
 #[test]
 fn only_an_always_visible_clock_takes_over_and_the_date_is_optional() {
     use screen::options::{Clock, Sleep};
-    let mut ui = Preview::new().unwrap();
-    ui.app
-        .observe(&crate::app::forecast::tests::state())
-        .unwrap();
-    ui.app.screen.prefs.select_saver(screen::EYES);
-    ui.app.screen.mode = screen::Mode::Saver;
-    let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.render(&mut frame).unwrap();
-    for (sec, clock, available, date, sleep, full) in [
-        (61, Clock::Always, true, true, Sleep::One, false),
-        (77, Clock::Always, true, true, Sleep::One, true),
-        (78, Clock::Always, true, false, Sleep::One, true),
-        (79, Clock::Wake, true, true, Sleep::One, false),
-        (80, Clock::Never, true, true, Sleep::One, false),
-        (81, Clock::Always, false, true, Sleep::One, false),
-        (82, Clock::Always, true, true, Sleep::Never, false),
-    ] {
-        let options = &mut ui.app.screen.prefs.saver_options;
-        options.clock = clock;
-        options.date = date;
-        options.sleep = sleep;
-        ui.app.screen.clock_unavailable = !available;
-        ui.app.tick_ui(Duration::from_secs(sec));
+    for size in screen::options::GridSize::ALL {
+        let pitch = SIDE / size.cells();
+        let mut ui = Preview::new().unwrap();
+        ui.app
+            .observe(&crate::app::forecast::tests::state())
+            .unwrap();
+        ui.app.screen.prefs.select_saver(screen::EYES);
+        ui.app.screen.prefs.saver_options.grid = size;
+        ui.app.screen.mode = screen::Mode::Saver;
+        let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut frame).unwrap();
-        let lit = |y: std::ops::Range<usize>, x: std::ops::Range<usize>| {
-            y.into_iter().any(|row| {
-                frame[row * SIDE + x.start..row * SIDE + x.end]
-                    .iter()
-                    .any(|p| p[0] > 80)
-            })
-        };
-        assert_eq!(lit(240..430, 345..375), full, "colon at {sec}");
-        assert_eq!(lit(480..540, 300..420), full && date, "date at {sec}");
-        assert_eq!(
-            lit(113..143, 300..420),
-            !full && available && clock == Clock::Always && date,
-            "header at {sec}"
-        );
+        for (sec, clock, available, date, sleep, full) in [
+            (61, Clock::Always, true, true, Sleep::One, false),
+            (77, Clock::Always, true, true, Sleep::One, true),
+            (78, Clock::Always, true, false, Sleep::One, true),
+            (79, Clock::Wake, true, true, Sleep::One, false),
+            (80, Clock::Never, true, true, Sleep::One, false),
+            (81, Clock::Always, false, true, Sleep::One, false),
+            (82, Clock::Always, true, true, Sleep::Never, false),
+        ] {
+            let options = &mut ui.app.screen.prefs.saver_options;
+            options.clock = clock;
+            options.date = date;
+            options.sleep = sleep;
+            ui.app.screen.clock_unavailable = !available;
+            ui.app.tick_ui(Duration::from_secs(sec));
+            ui.render(&mut frame).unwrap();
+            let lit = |y: std::ops::Range<usize>, x: std::ops::Range<usize>| {
+                y.into_iter().any(|row| {
+                    frame[row * SIDE + x.start..row * SIDE + x.end]
+                        .iter()
+                        .any(|p| p[0] > 80)
+                })
+            };
+            // At 12:00 the narrow leading digit puts the colon two cells left of center.
+            let top = SIDE / 2 - (if date { 10 } else { 8 }) * pitch;
+            let colon_row = |row: usize| {
+                lit(
+                    top + row * pitch..top + (row + 1) * pitch,
+                    SIDE / 2 - 3 * pitch..SIDE / 2 - pitch,
+                )
+            };
+            let colon = colon_row(4) && !colon_row(7) && colon_row(10);
+            assert_eq!(colon, full, "colon at {sec}");
+            assert_eq!(lit(480..540, 300..420), full && date, "date at {sec}");
+            assert_eq!(
+                lit(113..143, 300..420),
+                !full && available && clock == Clock::Always && date,
+                "header at {sec}"
+            );
+        }
     }
 }
 

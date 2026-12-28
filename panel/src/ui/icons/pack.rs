@@ -19,7 +19,7 @@ pub fn build(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             }
             let source = fs::read(&path)?;
             let sizes: &[Option<u16>] = if folder == "weather" {
-                &[Some(68), Some(88), Some(90), Some(98), Some(106)]
+                &[Some(48), Some(68), Some(88), Some(90), Some(98), Some(106)]
             } else {
                 &[None]
             };
