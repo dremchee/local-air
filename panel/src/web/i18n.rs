@@ -1,5 +1,6 @@
 //! Only public interface strings from the LCD catalogue belong here.
 use crate::locale::{Key, Locale};
+use crate::screen::options::{Clock, FullClockDelay, GridSize, Sleep};
 use crate::weather_provider::{source, Kind, BUILTIN};
 use serde_json::{json, Value};
 
@@ -10,10 +11,10 @@ macro_rules! web_keys {
 }
 
 web_keys! {
-    About, AirStandard, AirStandardNote, AnalogClock, AtNight,
+    About, AddOns, AirStandard, AirStandardNote, AnalogClock, AtNight,
     AutoBrightness, AutoScreenOff, Back, BaseDisplay, BatteryPercent,
     Brightness, Cancel, ChangePassword, CheckFiles, ChinaStandard,
-    ClockWait, ClockWarning, CurrentPassword, DateTime,
+    ClockWait, ClockWarning, CurrentPassword, Date, DateTime,
     DiagnosticAge, DiagnosticErrors, DiagnosticMs, DiagnosticPolls, DiagnosticRaw,
     Diagnostics, Disabled, EnablePm25, Eyes, FlipClock, FlipClockWithReadings,
     Forget, ForgetNetworkQuestion, HidePassword, IncorrectPassword,
@@ -34,6 +35,8 @@ web_keys! {
     Region, RepeatPassword, Reset,
     ResetPreserved, ResetQuestion, ResetScope, ResetSensors, ResetSettings,
     RestoreClock, Retry, SaveError, SavedNetworks, Screen, ScreenSaver, Security,
+    SaverStyle, SaverClock, SaverWeather, SaverReading, SaverChanges, SaverShadow,
+    SaverGrid, SaverSleep, SaverFullClock, SaverAfterSleep, SaverSmallClock,
     SensorResetUnsupported, Sensors, SetAutomatically, Settings, ShowPassword,
     StartAfter, System, SystemUpdate, Temperature, TimeFormat24,
     TimeZone, TrialDisplay, Units, UsStandard, WebAccess,
@@ -94,6 +97,12 @@ pub(super) fn dictionary(locale: Locale) -> Value {
         })
         .collect();
     json!({"locale": locale, "words": words, "zones":zones, "cities":cities,"weatherProviders":providers,
+        "saverClocks":Clock::ALL.map(|c| (c, locale.text(c.label()))),
+        "saverGrids":GridSize::ALL.map(|s| (s, s.label(locale))),
+        "defaultGrid":GridSize::default(),
+        "saverSleep":Sleep::ALL.map(|s| (s, s.label(locale))),
+        "fullClockDelays":FullClockDelay::ALL.map(|d| (d, d.label(locale))),
+        "defaultFullClock":FullClockDelay::default(),
         "saverDelays":crate::screen::SAVER_DELAYS,"offDelays":crate::screen::OFF_DELAYS,
         "limits":air_offsets::MAX, "sensors":sensors})
 }

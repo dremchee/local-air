@@ -86,3 +86,69 @@ fn a_time_chosen_on_either_client_gives_the_same_correction() {
         assert_eq!((nav.screen.prefs.correction, nav.screen.unix), (0, RAW));
     }
 }
+
+#[test]
+fn web_saver_options_round_trip_independently_for_each_style() {
+    use crate::screen::{Preferences, EYES};
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    let mut data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+    for kind in [EYES, 0, 2, 1, EYES] {
+        let mut form = edit(&data, "display");
+        form["after"]["saver"] = json!(kind);
+        let options = &mut form["after"]["saver_options"];
+        match kind {
+            EYES if options["date"].is_null() => {
+                options["date"] = json!(true);
+                options["grid"] = json!("small");
+                options["full_clock_delay"] = json!("thirty_seconds");
+                options["sleep"] = json!("five");
+                options["reading"] = json!(0);
+                options["weather"] = json!(false);
+                options["shadow"] = json!(false);
+            }
+            0 => options["analog"]["hidden"][2] = json!(true),
+            2 => options["flip"]["hide_weather"] = json!(true),
+            _ => (),
+        }
+        assert!(form.to_string().len() <= super::super::http::BODY);
+        let saved = apply(&mut nav, &dir.0, "/api/display", form).unwrap();
+        nav.screen.prefs = Preferences::load(&dir.0, "").unwrap();
+        data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+        assert_eq!(saved["display"], data["display"]);
+    }
+    let options = &nav.screen.prefs.saver_options;
+    assert!(options.date && !options.weather && !options.shadow);
+    assert_eq!(options.grid.cells(), 72);
+    assert_eq!(options.sleep.seconds(), Some(300));
+    assert_eq!(options.full_clock_delay.seconds(), Some(30));
+    assert_eq!(options.reading, Some(0));
+    assert!(options.analog.hidden[2] && !options.flip.hidden[2]);
+    assert!(options.flip.hide_weather && !options.analog.hide_weather);
+}
+
+#[test]
+fn web_saver_rejects_stale_options_invalid_delays_and_hidden_readings() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    nav.screen.prefs.hidden_cards[0] = true;
+    let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+    assert_eq!(data["display"]["hidden_cards"][0], true);
+    for (field, value) in [
+        ("reading", json!(0)),
+        ("reading", json!(5)),
+        ("grid", json!("invalid")),
+        ("full_clock_delay", json!("invalid")),
+        ("sleep", json!(600)),
+        ("flip", json!({"hidden": [true]})),
+    ] {
+        let mut form = edit(&data, "display");
+        form["after"]["saver_options"][field] = value;
+        assert_eq!(apply(&mut nav, &dir.0, "/api/display", form), Err(422));
+    }
+    let mut form = edit(&data, "display");
+    form["after"]["saver_options"]["reading"] = Value::Null;
+    nav.screen.prefs.saver_options.date = true;
+    assert_eq!(apply(&mut nav, &dir.0, "/api/display", form), Err(409));
+    assert!(nav.screen.prefs.saver_options.date);
+}

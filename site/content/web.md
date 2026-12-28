@@ -46,6 +46,14 @@ When readings disappear, check the current address on the CGS1 and use **Retry**
 
 Select **Save** in the section you changed. A tab can hold unsaved edits while you switch sections. If a conflict appears, close the editor on the CGS1, reload current settings and reapply your change. Reloading can discard drafts.
 
+### Customize the screen saver {#screen-saver}
+
+In **Display → Screen saver**, choose a style and expand **Settings**. For **Eyes**, choose when to show the clock, whether to display the date and weather, and which reading to show on the right. You can also adjust the reactions and sleep delay. Set the clock to **Always** and enable sleep to choose when the clock takes over the full screen. Select **Never** under **Full screen** to keep the small clock.
+
+For **Eyes**, open **Grid size** to choose 48×48, 60×60 (default) or 72×72. Smaller cells give the eyes finer outlines and make the full-screen clock digits smaller. The eyes keep their size and position.
+
+The analog clock and the flip clock with readings each remember their own weather and sensor switches. The plain flip clock has no additional settings. Select **Save**, then **Preview** to check the result on the monitor.
+
 ## Set up weather {#weather}
 
 1. In **Location**, choose the city and save it first. If you already selected a specific place on the screen, keep the displayed selection.

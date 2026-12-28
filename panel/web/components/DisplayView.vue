@@ -5,14 +5,19 @@ import { computed, ref, watch } from 'vue';
 import { changed, copy } from '../api';
 import { useStation } from '../station';
 import SaveActions from './SaveActions.vue';
+import SaverSettings from './SaverSettings.vue';
 
 const { words, busy, operation, saved, save, run, language } = useStation();
 const two = (n: number) => String(n).padStart(2, '0');
 const timeString = (n: number) => two(Math.floor(n / 60)) + ':' + two(n % 60);
 const minutes = (text: string) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
 function draft() {
-  const d = saved.value.display;
-  return { ...copy(d), from: timeString(d.from), to: timeString(d.to) };
+  const d = copy(saved.value.display);
+  // The stored profile omits defaults for compatibility with earlier firmware.
+  d.saver_options.grid ??= language.value.defaultGrid;
+  d.saver_options.date ??= false;
+  d.saver_options.full_clock_delay ??= language.value.defaultFullClock;
+  return { ...d, from: timeString(d.from), to: timeString(d.to) };
 }
 const display = ref(draft());
 function undo() {
@@ -62,25 +67,19 @@ const previewSaver = () => run('preview', {});
         <input name="percent" v-model="display.percent" type="checkbox" role="switch" />
       </label>
     </fieldset>
-    <h3>{{ words.ScreenSaver }}</h3>
-    <fieldset :disabled="busy">
-      <div class="saver-options">
-        <select name="saver" :aria-label="words.ScreenSaver" v-model.number="display.saver">
-          <option value="3">{{ words.Eyes }}</option>
-          <option value="0">{{ words.AnalogClock }}</option>
-          <option value="2">{{ words.FlipClockWithReadings }}</option>
-          <option value="1">{{ words.FlipClock }}</option>
-        </select>
-        <button
-          class="subtle"
-          type="button"
-          :disabled="displayDirty || busy"
-          @click="previewSaver"
-          :aria-busy="operation === 'preview'"
-        >
-          {{ words.Preview }}
-        </button>
-      </div>
+    <div class="heading saver-heading">
+      <h3>{{ words.ScreenSaver }}</h3>
+      <button
+        class="subtle"
+        type="button"
+        :disabled="displayDirty || busy"
+        @click="previewSaver"
+        :aria-busy="operation === 'preview'"
+      >
+        {{ words.Preview }}
+      </button>
+    </div>
+    <fieldset class="saver-options" :disabled="busy">
       <label class="choice">
         <span>{{ words.StartAfter }}</span>
         <select name="saver_min" v-model.number="display.saver_min">
@@ -89,6 +88,17 @@ const previewSaver = () => run('preview', {});
           </option>
         </select>
       </label>
+      <label class="choice style wide">
+        <span>{{ words.SaverStyle }}</span>
+        <select name="saver" v-model="display.saver">
+          <option v-if="saved.display.saver === null" :value="null">{{ words.AddOns }}</option>
+          <option :value="3">{{ words.Eyes }}</option>
+          <option :value="0">{{ words.AnalogClock }}</option>
+          <option :value="2">{{ words.FlipClockWithReadings }}</option>
+          <option :value="1">{{ words.FlipClock }}</option>
+        </select>
+      </label>
+      <SaverSettings v-model="display.saver_options" :kind="display.saver" :hidden="display.hidden_cards" />
     </fieldset>
     <h3>{{ words.AutoScreenOff }}</h3>
     <fieldset :disabled="busy">
@@ -207,26 +217,31 @@ input[type='range']::-moz-range-thumb {
 .times {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.saver-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
+.saver-heading {
+  margin: 20px 0 12px;
 }
-.saver-options select {
+.saver-heading h3 {
   margin: 0;
 }
+.saver-heading button {
+  min-height: 40px;
+  padding-inline: 16px;
+}
+.saver-options :deep(.choice select) {
+  width: min(52%, 210px);
+}
+.saver-options .style select {
+  width: min(78%, 340px);
+}
 @media (max-width: 550px) {
-  #display select[name='saver'] {
-    font-size: 0.92rem;
-    padding-left: 9px;
-  }
-  .saver-options {
+  .saver-options :deep(.wide) {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .saver-options button {
-    justify-self: start;
-    min-height: 40px;
+  .saver-options :deep(.wide select) {
+    width: 100%;
+    font-size: 0.92rem;
+    padding-left: 9px;
   }
 }
 @media (max-width: 820px) {

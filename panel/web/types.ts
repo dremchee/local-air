@@ -6,6 +6,12 @@ export interface Language {
   cities: number[];
   weatherProviders: { kind: string; label: string; keyed?: boolean; currentOnly?: boolean; city?: boolean }[];
   saverDelays: number[];
+  saverClocks: Pair[];
+  saverGrids: Pair[];
+  defaultGrid: string;
+  saverSleep: Pair[];
+  fullClockDelays: Pair[];
+  defaultFullClock: string;
   offDelays: number[];
   limits: number[];
   sensors: SensorInfo[];
@@ -40,8 +46,27 @@ export interface Health {
   revision: string | null;
   report: boolean;
 }
+interface Dial {
+  hide_weather: boolean;
+  hidden: boolean[];
+}
+export interface SaverOptions {
+  grid?: string;
+  clock: 'always' | 'wake' | 'never';
+  date?: boolean;
+  full_clock_delay?: string;
+  weather: boolean;
+  reading: number | null;
+  changes: boolean;
+  shadow: boolean;
+  sleep: 'one' | 'two' | 'five' | 'never';
+  analog: Dial;
+  flip: Dial;
+}
 export interface Display {
-  saver: number;
+  saver: number | null;
+  saver_options: SaverOptions;
+  hidden_cards: boolean[];
   night: boolean;
   from: number;
   to: number;

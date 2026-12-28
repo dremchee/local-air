@@ -9,7 +9,12 @@ use std::{net::Ipv4Addr, path::Path, sync::mpsc, time::Instant};
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Display {
-    saver: u8,
+    // An add-on has no built-in style. Leave it selected until the user picks one.
+    saver: Option<u8>,
+    #[serde(default)]
+    saver_options: crate::screen::options::Options,
+    #[serde(default)]
+    hidden_cards: [bool; crate::KEYS.len()],
     night: bool,
     from: u16,
     to: u16,
@@ -24,7 +29,9 @@ pub(super) struct Display {
 impl From<Preferences> for Display {
     fn from(p: Preferences) -> Self {
         Self {
-            saver: p.saver_kind(),
+            saver: (!p.addon_saver).then(|| p.saver_kind()),
+            saver_options: p.saver_options,
+            hidden_cards: p.hidden_cards,
             night: p.night,
             from: p.from,
             to: p.to,
@@ -179,11 +186,18 @@ fn handle(
             let prev = nav.screen.prefs;
             let mut p = prev;
             let d = edit.after;
-            // The form knows only the built-in screensavers. Saving another
-            // field must not replace the one of an add-on.
             if d.saver != edit.before.saver {
-                p.select_saver(d.saver);
+                p.select_saver(d.saver.ok_or(422u16)?);
             }
+            // An existing reading can be hidden on the LCD. Keep it until
+            // explicitly changed, but never offer a hidden card as a new choice.
+            if d.hidden_cards != prev.hidden_cards
+                || (d.saver_options.reading != prev.saver_options.reading
+                    && d.saver_options.reading != d.saver_options.visible_reading(&prev))
+            {
+                return Err(422);
+            }
+            p.saver_options = d.saver_options;
             p.night = d.night;
             p.from = d.from;
             p.to = d.to;
