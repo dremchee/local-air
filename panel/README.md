@@ -53,7 +53,7 @@ Check **Device** for the add-ons installed on the CGS1. **Package to a file** sa
 
 ### Running from source
 
-The website, the device web interface and the Mac simulator use the same [fan icon](../site/content/public/favicon.svg). The web interface embeds it in the page so it works offline. The [Mac icon script](scripts/simulator-icon.sh) creates `LocalAir.icns` with sizes from 16 to 1024 pixels.
+The website, the device web interface and the Mac simulator use the same [dotted fan icon](../site/content/public/favicon.svg). The web interface embeds it in the page so it works offline. The [Mac icon script](scripts/simulator-icon.sh) creates `LocalAir.icns` with sizes from 16 to 1024 pixels.
 
 The [preview script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/Local Air Preview.app`. Its window dependencies stay out of the CGS1 build. The `--watch` option (`make emulator`) runs until the window closes. Use the physical LCD for final checks of touch input, power and system actions.
 
@@ -392,7 +392,7 @@ The hourly forecast starts at the current UTC hour. For daily charts, the server
 
 [Settings over Wi-Fi](docs/WEB.md) are available via the Web interface tile next to Private cloud. After web access is enabled, the panel automatically starts the server when connected to Wi-Fi, including after a reboot. The browser provides MQTT, display, sensors, language and region, Wi-Fi, system, and access control. Building for ARM now requires Zig for ring.
 
-In the web panel, open Display → Screen saver and expand Settings. Eyes shares its grid size, clock, date, sleep, weather, reading and reaction options with the LCD. The analog and flip faces keep separate weather and sensor switches. Save before previewing. Run `cargo test --locked --offline -p air-display --lib web_saver` to check persistence, hidden readings and concurrent changes.
+In the web panel, open Display and select a screen saver to see its settings. Eyes shares its grid size, clock, date, sleep, weather, reading and reaction options with the LCD. The analog and flip faces keep separate weather and sensor switches. Tap a face to enlarge its browser preview. Save and choose On device to preview it on the monitor. Run `cargo test --locked --offline -p air-display --lib web_saver` to check persistence, hidden readings and concurrent changes.
 
 When the device has an address, the "Web interface" screen shows a QR code with a link to that address, centered below the toggle. You can scan it with a phone camera. The code is generated on the device by the [qrcodegen library](src/ui/web.rs): byte mode, error correction level L, versions 1–3. Any IPv4 address fits in version 2, which is a 25 × 25 grid. Dark modules of 7 px are drawn on a white background with a 4-module quiet zone. The image is cached per address and regenerated when the IP changes. Without an address, no QR code is shown and the text remains. The display no longer shows the SHA-256 certificate fingerprint.
 

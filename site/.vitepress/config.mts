@@ -47,7 +47,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { releaseVersion?: st
   lang: 'en',
   appearance: 'dark',
   base,
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=4' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=5' }]],
   srcDir: 'content',
   vite: {
     resolve: {
@@ -85,6 +85,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { releaseVersion?: st
   },
   themeConfig: {
     releaseVersion: await loadReleaseVersion(),
+    logo: { src: '/favicon.svg?v=5', alt: '' },
     siteTitle: 'CGS1 <small>Local Air</small>',
     socialLinks: [{ icon: 'github', link: repository }],
     search: {

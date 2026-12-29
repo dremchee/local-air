@@ -6,10 +6,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 icons="$work/LocalAir.iconset"
 mkdir "$icons"
-sed -e '/<style>/,/<\/style>/d' \
-    -e 's/viewBox="[^"]*"/viewBox="-214 -214 428 428"/' \
-    -e 's/id="disc"/id="disc" stroke="#555" stroke-width="1"/' \
-    "$source_dir/favicon.svg" >"$work/icon.svg"
+{
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-88 -88 896 896">'
+    echo '<rect width="720" height="720" rx="162" fill="#0f0f0f" stroke="#555"/>'
+    sed -n '/<g id="rotor"/,/<\/g>/{s/fill="#131516"/fill="white"/;p;}' "$source_dir/favicon.svg"
+    echo '</svg>'
+} >"$work/icon.svg"
 for size in 16 32 128 256 512; do
     for scale in 1 2; do
         pixels=$((size * scale))

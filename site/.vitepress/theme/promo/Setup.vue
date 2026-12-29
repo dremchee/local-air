@@ -131,6 +131,7 @@ onMounted(() => {
   <main class="air setup" :class="{ keyboard }" @pointerdown="keyboard = false" @keydown="keyboard = true">
     <header class="mast">
       <hgroup>
+        <img :src="withBase('/favicon.svg?v=5')" alt="" />
         <h1>{{ demo ? copy.demo : title }}</h1>
         <p v-if="!demo">{{ copy.subtitle }}</p>
       </hgroup>
@@ -221,6 +222,8 @@ onMounted(() => {
   letter-spacing: inherit;
   text-transform: none;
 }
+.mast hgroup { display: grid; grid-template-columns: auto 1fr; column-gap: .8em; }
+.mast hgroup img { width: clamp(36px, 4.2cqw, 74px); grid-row: 1 / 3; color-scheme: dark; }
 .mast hgroup p { margin-top: .35em; color: var(--vp-c-text-1); }
 .setup .mast h1 {
   display: block;
@@ -295,7 +298,9 @@ dl div, .instructions button {
   .setup:not(.keyboard) :deep(.primary:enabled:active) { transform: scale(.97); }
 }
 dt, .note, footer span { color: #aaa; }
-dd, .mast hgroup p { font-weight: 450; }
+dd, .mast hgroup { display: grid; grid-template-columns: auto 1fr; column-gap: .8em; }
+.mast hgroup img { width: clamp(36px, 4.2cqw, 74px); grid-row: 1 / 3; color-scheme: dark; }
+.mast hgroup p { font-weight: 450; }
 dd { text-align: right; }
 .controls, .wizard :deep(.buttons) { display: flex; align-items: center; flex-wrap: wrap; margin-top: 1.7em; gap: 1.5em; }
 .setup :deep(button) { font: inherit; min-height: 44px; }
