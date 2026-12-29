@@ -5,10 +5,15 @@ export interface Language {
   zones: Pair[];
   cities: number[];
   weatherProviders: { kind: string; label: string; keyed?: boolean; currentOnly?: boolean; city?: boolean }[];
+  effects: string[];
+  pm25Intervals: string[];
   saverDelays: number[];
   saverClocks: Pair[];
   saverGrids: Pair[];
   defaultGrid: string;
+  clockDigits: number[][];
+  sleepSeconds: [string, number | null][];
+  delaySeconds: [string, number | null][];
   saverSleep: Pair[];
   fullClockDelays: Pair[];
   defaultFullClock: string;
@@ -18,7 +23,7 @@ export interface Language {
 }
 /** A card's sensor, from the panel's sensor registry. */
 export interface SensorInfo {
-  key: string;
+  key: 'pm25' | 'tvoc' | 'co2' | 'temperature' | 'humidity';
   name: string;
   unit: string;
   offsetUnit: string;
@@ -64,6 +69,8 @@ export interface SaverOptions {
   flip: Dial;
 }
 export interface Display {
+  effect: number;
+  wrap: boolean;
   saver: number | null;
   saver_options: SaverOptions;
   hidden_cards: boolean[];
@@ -88,6 +95,13 @@ export interface Regional {
   correction: number;
 }
 export interface Sensors {
+  hidden_cards: boolean[];
+  night: boolean;
+  interval: number;
+  own_night: boolean;
+  from: number;
+  to: number;
+  abc: boolean | null;
   pm25: boolean;
   offsets: { milli: number; percent: boolean }[];
 }
@@ -107,9 +121,12 @@ export interface Sample {
   failures: number | null;
 }
 export interface Info {
+  calibration: { co2: string | null; tvoc: string | null };
+  outside: { sky: string | null; temp: string; city: string; aqi: number | null } | null;
   locale: string;
   languages: Pair[];
   local: string | null;
+  second: number;
   pm25: boolean;
   samples: Sample[];
   about: Pair[];
@@ -153,7 +170,7 @@ export interface Settings {
 export type Period = '24h' | '30d';
 type Point = [string, number, string];
 export type Slot = [string, string, Point?, Point?];
-type Series = {
+export type Series = {
   pending?: false;
   window: Period;
   sensor: string;
@@ -207,7 +224,29 @@ export interface Maintenance {
   backup: boolean;
   updatesOnBattery: boolean;
 }
-export interface Responses {
+export interface Forecast {
+  city: string;
+  uv: number | null;
+  hourly: { time: string; sky: string | null; temp: number; aqi: number | null }[];
+  daily: {
+    date: string;
+    sky: string | null;
+    low: number;
+    high: number;
+    aqiMin: number | null;
+    aqiMax: number | null;
+  }[];
+}
+export interface Resources {
+  history: (number | null)[];
+  cores: (number | null)[];
+  capacities: ({ free: number; total: number; available: boolean } | null)[];
+  processes: { name: string; cpu: number | null; mib: number }[] | null;
+}
+export type Responses = {
+  forecast: Forecast | null;
+  resources: Resources;
+  'resources/processes': Resources;
   locale: Language;
   session: { signed_in: boolean; initial: boolean };
   login: unknown;
@@ -215,7 +254,7 @@ export interface Responses {
   password: unknown;
   settings: Settings;
   info: Info;
-  samples: { locale: string; readings: Reading[]; samples: Sample[] };
+  samples: { calibration: Info['calibration']; locale: string; readings: Reading[]; samples: Sample[] };
   status: Health;
   mqtt: { mqtt: Mqtt; synced: boolean };
   display: { display: Display };
@@ -224,6 +263,7 @@ export interface Responses {
   time: { time: Settings['time'] };
   weather: { ticket: string };
   'weather/result': { pending: true } | { pending: false; weather: Weather };
+  calibration: Info;
   preview: Info;
   report: Info;
   wifi: Info;
@@ -235,5 +275,5 @@ export interface Responses {
   'ota/download': { ok: true };
   reset: unknown;
   stop: unknown;
-  [key: `history/${Period}/${string}`]: Series | { pending: true };
-}
+} & Record<`history/${Period}/all`, { pending?: false; charts: Series[] } | { pending: true }> &
+  Record<`history/${Period}/${SensorInfo['key']}`, Series | { pending: true }>;

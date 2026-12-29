@@ -62,7 +62,7 @@ async function submitRegional() {
 </script>
 <template>
   <form id="regional" @submit.prevent="submitRegional">
-    <h2>{{ words.Region }}</h2>
+    <h2>{{ words.WebRegional }}</h2>
     <fieldset :disabled="busy">
       <label>
         <span>{{ words.Language }}</span>
@@ -136,10 +136,5 @@ async function submitRegional() {
 <style scoped>
 output {
   text-align: right;
-}
-@media (max-width: 820px) {
-  form > h2 {
-    display: none;
-  }
 }
 </style>

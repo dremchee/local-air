@@ -79,7 +79,20 @@ impl App {
             Page::Diagnostics(Diagnostic::Overview | Diagnostic::System | Diagnostic::Processes)
         ) && self.screen.mode == crate::screen::Mode::Active
             && self.power == crate::system::Power::Closed;
-        let changed = self.about.resources.poll(now, visible, processes);
+        // Both views share one sampler. A background browser must not redraw the LCD.
+        let web = self
+            .about
+            .web_resources_until
+            .is_some_and(|until| now < until);
+        let tasks = self
+            .about
+            .web_processes_until
+            .is_some_and(|until| now < until);
+        let changed =
+            self.about
+                .resources
+                .poll(now, visible || web, (visible && processes) || tasks)
+                && visible;
         if processes && changed {
             self.navigation.scroll = self.navigation.scroll.min(self.processes_limit());
         }

@@ -65,6 +65,53 @@ fn revision(nav: &App) -> String {
     hex(ring::hmac::sign(&key, &bytes).as_ref())
 }
 
+pub(super) fn sky(condition: crate::app::forecast::data::Sky) -> Option<&'static str> {
+    use crate::app::forecast::data::Sky;
+    match condition {
+        Sky::Unknown => None,
+        Sky::Sun => Some("clear_day"),
+        Sky::Moon => Some("clear_night"),
+        Sky::Cloud => Some("cloudy"),
+        Sky::PartlyCloudy => Some("partly_cloudy_day"),
+        Sky::PartlyCloudyNight => Some("partly_cloudy_night"),
+        Sky::Rain => Some("rain"),
+        Sky::Snow => Some("snow"),
+        Sky::Sleet => Some("sleet"),
+        Sky::Fog => Some("fog"),
+        Sky::Haze => Some("haze"),
+        Sky::Wind => Some("wind"),
+    }
+}
+
+pub(super) fn forecast(nav: &App) -> Value {
+    use crate::app::forecast::ForecastClock;
+    let Some(report) = nav.forecast.home_report(&nav.screen) else {
+        return Value::Null;
+    };
+    let p = nav.screen.prefs;
+    let clock = ForecastClock::for_city(report.city).unwrap_or(ForecastClock::Device(p.clock));
+    let temp = |n: i16| {
+        p.units
+            .convert(crate::Sensor::Temperature, n.into())
+            .round() as i16
+    };
+    let hourly = report
+        .hourly
+        .iter()
+        .map(|h| {
+            let t = clock.local(h.at_s);
+            json!({"time":p.clock.localized_time(p.locale,t.hour(),t.minute()),
+            "temp":temp(h.temp),"sky":sky(h.sky),"aqi":h.aqi})
+        })
+        .collect::<Vec<_>>();
+    let daily = report.daily.iter().map(|d| {
+        json!({"date":p.locale.date(clock.local(d.at_s),false),"low":temp(d.low),"high":temp(d.high),
+            "sky":d.day.or(d.night).and_then(sky),"aqiMin":d.aqi_min,"aqiMax":d.aqi_max})
+    }).collect::<Vec<_>>();
+    json!({"city":report.label_override().unwrap_or_else(||report.city.label(p.locale)),
+        "uv":report.uv,"hourly":hourly,"daily":daily})
+}
+
 pub(super) fn public(nav: &App) -> Value {
     let custom = nav.editors.weather.custom();
     // Blank paths mean the panel's own forecast format.

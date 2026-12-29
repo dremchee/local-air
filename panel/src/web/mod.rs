@@ -14,6 +14,7 @@ pub use crate::app::installation;
 pub use online::{lcd::Firmware, Channel};
 mod panel;
 mod readings;
+mod sensors;
 mod service;
 pub use service::Service;
 mod settings;

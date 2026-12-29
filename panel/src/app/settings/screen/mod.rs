@@ -123,11 +123,22 @@ impl Screen {
     }
     // Called after tick(). Keep monotonic interaction timers separate from
     // wall time. The display correction and time zone use whole seconds.
+    fn ticks_seconds(&self) -> bool {
+        self.mode == Mode::Saver
+            && !self.prefs.addon_saver
+            && (self.prefs.saver_kind() == 0
+                || (self.prefs.saver_kind() == EYES
+                    && self.prefs.saver_options.clock != options::Clock::Never))
+    }
+
     pub fn next_deadline(&self, now: Duration, utc: Duration) -> Duration {
         let second = Duration::from_secs(1);
         let minute = second * 60;
-        let analog = self.mode == Mode::Saver && self.prefs.saver_kind() == 0;
-        let seconds = if analog { 1 } else { 60 - self.seconds % 60 };
+        let seconds = if self.ticks_seconds() {
+            1
+        } else {
+            60 - self.seconds % 60
+        };
         let mut due = if self.clock_unavailable {
             now + minute
         } else {
@@ -235,7 +246,7 @@ impl Screen {
             }
         }
         self.mode != old.0
-            || (self.mode == Mode::Saver && self.prefs.saver_kind() == 0 && self.seconds != old.2)
+            || (self.ticks_seconds() && self.seconds != old.2)
             || (self.mode != Mode::Off && self.seconds / 60 != old.2 / 60)
             || self.level != old.1
     }

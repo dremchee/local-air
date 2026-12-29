@@ -9,7 +9,7 @@ use air_offsets::profile::pm25::{minutes, Night, MINUTES};
 use air_ui::widget::list::{Item, Line, List, Tone};
 
 /// The rows of the interval page: continuous, then each allowed interval.
-const CHOICES: [(Night, u16); 4] = [
+pub(crate) const CHOICES: [(Night, u16); 4] = [
     (Night::Continuous, 0),
     (Night::Quarterly, MINUTES[0]),
     (Night::Quarterly, MINUTES[1]),

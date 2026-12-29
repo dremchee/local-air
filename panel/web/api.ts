@@ -1,4 +1,13 @@
+import { shallowRef } from 'vue';
+
 import type { OtaStatus, Responses } from './types';
+
+export const lastResponse = shallowRef<Date>();
+export const unreachable = shallowRef(false);
+export function received() {
+  lastResponse.value = new Date();
+  unreachable.value = false;
+}
 
 export const copy = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
 export const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
@@ -31,8 +40,12 @@ async function sendRequest(path: string, data?: unknown): Promise<unknown> {
   );
   try {
     const response = await fetch(`/api/${path}`, { ...options, signal: controller.signal });
+    received();
     if (!response.ok) throw response.status;
     return await response.json();
+  } catch (error) {
+    if (error instanceof Error) unreachable.value = true;
+    throw error;
   } finally {
     clearTimeout(timeout);
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Wifi, ChevronRight } from '@lucide/vue';
 import { computed, ref, shallowRef, nextTick, onDeactivated, useTemplateRef } from 'vue';
 
 import { useStation } from '../station';
@@ -24,7 +25,16 @@ function nextNetworks() {
   wifiPage.value = Math.min(wifiPages.value, currentWifiPage.value + 1);
 }
 const wifiEditor = shallowRef(false);
-const blank = () => ({ ssid: '', security: 'Wpa2', saved: false, hidden: true, away: false, password: '' });
+const editing = shallowRef(false);
+const blank = () => ({
+  ssid: '',
+  label: '',
+  security: 'Wpa2',
+  saved: false,
+  hidden: true,
+  away: false,
+  password: '',
+});
 const wifi = ref(blank());
 function backToNetworks() {
   wifiEditor.value = false;
@@ -40,10 +50,24 @@ function scan() {
   wifiPage.value = 1;
   return run('wifi', { action: 'scan' });
 }
-function chooseWifi({ ssid, security, saved, away }: Pick<Network, 'ssid' | 'security' | 'saved' | 'away'>) {
-  wifi.value = { ssid, security, saved, away, hidden: !ssid, password: '' };
+function chooseWifi({
+  ssid,
+  label,
+  security,
+  saved,
+  away,
+}: Pick<Network, 'label' | 'ssid' | 'security' | 'saved' | 'away'>) {
+  wifi.value = { ssid, label, security, saved, away, hidden: !ssid, password: '' };
+  editing.value = !ssid;
   wifiEditor.value = true;
   void nextTick(() => networkBack.value?.focus());
+}
+function editNetwork() {
+  // An edited name or security type must never reuse credentials for the scanned SSID.
+  wifi.value.hidden = true;
+  wifi.value.saved = false;
+  wifi.value.password = '';
+  editing.value = true;
 }
 function otherWifi() {
   chooseWifi(blank());
@@ -106,8 +130,10 @@ function forgetWifi() {
           @click="chooseWifi(network)"
           :disabled="info.readOnly || !network.supported"
         >
+          <Wifi :size="21" aria-hidden="true" />
           <span>{{ network.ssid }}</span>
-          <small>{{ networkLabel(network) }}</small>
+          <small :class="{ connected: network.connected }">{{ networkLabel(network) }}</small>
+          <ChevronRight :size="18" />
         </button>
       </template>
       <button type="button" class="subtle" @click="otherWifi" :disabled="info.readOnly">
@@ -116,32 +142,46 @@ function forgetWifi() {
       <h3 v-show="awayNetworks.length">{{ words.SavedNetworks }}</h3>
       <template v-for="network in awayNetworks" :key="network.ssid">
         <button type="button" class="network" @click="chooseWifi(network)" :disabled="info.readOnly">
+          <Wifi :size="21" aria-hidden="true" />
           <span>{{ network.ssid }}</span>
           <small>{{ network.label }}</small>
         </button>
       </template>
     </fieldset>
     <form v-if="wifiEditor" @submit.prevent="joinWifi">
-      <h3>{{ words.NetworkName }}</h3>
       <fieldset :disabled="wifiLocked">
-        <input
-          :aria-label="words.NetworkName"
-          autocomplete="off"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-          maxlength="32"
-          v-model="wifi.ssid"
-          :readonly="!wifi.hidden"
-        />
-        <label>
-          <span>{{ words.Security }}</span>
-          <select v-model="wifi.security" :disabled="!wifi.hidden">
-            <option value="Wpa2">WPA2/WPA3</option>
-            <option value="Wpa">WPA</option>
-            <option value="Open">{{ words.NoSecurity }}</option>
-          </select>
-        </label>
+        <div v-if="!editing" class="network focus">
+          <Wifi :size="24" aria-hidden="true" />
+          <span>
+            {{ wifi.ssid }}
+            <small>{{ wifi.label }}</small>
+          </span>
+          <button v-if="!wifi.away" type="button" class="undo" @click="editNetwork">
+            {{ words.WebEdit }}
+          </button>
+        </div>
+        <template v-else>
+          <label>
+            <span>{{ words.NetworkName }}</span>
+            <input
+              :aria-label="words.NetworkName"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              maxlength="32"
+              v-model="wifi.ssid"
+            />
+          </label>
+          <label>
+            <span>{{ words.Security }}</span>
+            <select v-model="wifi.security">
+              <option value="Wpa2">WPA2/WPA3</option>
+              <option value="Wpa">WPA</option>
+              <option value="Open">{{ words.NoSecurity }}</option>
+            </select>
+          </label>
+        </template>
         <label v-show="secured && !wifi.away">
           <span>{{ words.Password }}</span>
           <PasswordField
@@ -155,8 +195,11 @@ function forgetWifi() {
         <p class="hint">{{ wifi.away ? words.NetworkOutOfRange : words.WifiSwitchHint }}</p>
       </fieldset>
       <div class="actions">
-        <button type="button" v-show="wifi.saved" :disabled="wifiLocked" @click="forgetWifi">
+        <button type="button" class="forget" v-show="wifi.saved" :disabled="wifiLocked" @click="forgetWifi">
           {{ words.Forget }}
+        </button>
+        <button type="button" class="undo" :disabled="wifiLocked" @click="backToNetworks">
+          {{ words.Cancel }}
         </button>
         <button type="submit" class="primary" v-show="!wifi.away" :disabled="wifiLocked">
           {{ words.Join }}
@@ -179,7 +222,7 @@ function forgetWifi() {
   padding: 0 12px;
 }
 .network {
-  background: var(--field);
+  background: transparent;
   color: var(--ink);
   font-weight: 500;
   display: flex;
@@ -188,17 +231,48 @@ function forgetWifi() {
   gap: 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  padding: 12px 16px;
+  padding: 12px 0;
+}
+.network span {
+  flex: 1;
+}
+.network svg {
+  flex: none;
+  color: var(--soft);
+}
+.network .connected {
+  color: var(--green);
+}
+.network.focus {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 22px;
+}
+.network .undo,
+.forget {
+  background: transparent;
+  border: 1px solid #ffffff30;
+}
+.network .undo:enabled:hover,
+.forget:enabled:hover {
+  background: #ffffff0b;
+}
+.focus small {
+  display: block;
+  margin-top: 3px;
+}
+
+@media (max-width: 550px) {
+  button.network small {
+    max-width: 45%;
+  }
+  .network .undo {
+    padding: 0 12px;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
 }
 .network small {
   color: var(--soft);
-}
-@media (max-width: 820px) {
-  #wifi .heading h2 {
-    display: none;
-  }
-  #wifi .heading {
-    justify-content: end;
-  }
 }
 </style>

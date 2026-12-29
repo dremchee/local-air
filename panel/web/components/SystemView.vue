@@ -1,26 +1,19 @@
 <script setup lang="ts">
+import { ArrowUpRight } from '@lucide/vue';
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef } from 'vue';
 
 import { downloadJournal, request } from '../api';
+import { metrics } from '../metrics';
 import { useStation } from '../station';
-import type { Maintenance, OnlineStatus, OtaStatus, Sample } from '../types';
+import type { Maintenance, OnlineStatus, OtaStatus } from '../types';
 import FirmwareUpdate from './FirmwareUpdate.vue';
 import MaintenanceBackup from './MaintenanceBackup.vue';
+import SettingsLink from './SettingsLink.vue';
+import SystemResources from './SystemResources.vue';
 
-const {
-  words,
-  busy,
-  operation,
-  info,
-  ask,
-  toggleDiagnostics,
-  metric,
-  sensor,
-  failure,
-  language,
-  preview,
-  perform,
-} = useStation();
+const { words, busy, operation, info, ask, metric, sensor, failure, language, preview, perform } =
+  useStation();
+defineProps<{ group?: string }>();
 const maintenance = shallowRef<Maintenance | null>(null);
 const unavailable = shallowRef(false);
 const loading = shallowRef(false);
@@ -87,11 +80,6 @@ function acceptOnline(online: OnlineStatus) {
 }
 const number = (value: number | null) =>
   value == null ? '—' : new Intl.NumberFormat(language.value.locale).format(value);
-const size = (value: number | null) =>
-  value == null
-    ? '—'
-    : new Intl.NumberFormat(language.value.locale, { maximumFractionDigits: 1 }).format(value / 1024) +
-      ' MiB';
 const uptime = (value: number | null) => {
   if (value == null) return '—';
   const hours = Math.floor(value / 3600);
@@ -103,8 +91,7 @@ const diagnosticRows = computed(() => {
   if (!diag) return [];
   return [
     [words.value.WebUptime, uptime(diag.uptimeSeconds)],
-    [words.value.WebFreeStorage, size(diag.freeKiB)],
-    [words.value.WebMemory, size(diag.memoryKiB)],
+
     [words.value.WebBattery, diag.batteryPercent == null ? '—' : number(diag.batteryPercent) + '%'],
     [
       words.value.WebCharge,
@@ -116,88 +103,128 @@ const diagnosticRows = computed(() => {
   ];
 });
 const journal = () => perform('journal-download', downloadJournal);
-function sampleLine(s: Sample, i: number) {
-  const reading = s.raw == null ? '—' : s.raw + ' ' + (sensor(i)?.unit ?? '');
-  return [
-    words.value.DiagnosticRaw + ' ' + reading,
-    words.value.DiagnosticAge + ' ' + (s.age == null ? '—' : s.age + ' ' + words.value.DiagnosticMs),
-    words.value.DiagnosticPolls + ' ' + (s.polls ?? '—'),
-    words.value.DiagnosticErrors + ' ' + (s.failures ?? '—'),
-  ].join(' · ');
-}
+const columns = computed(() => [
+  words.value.DiagnosticRaw,
+  words.value.DiagnosticAge,
+  words.value.DiagnosticPolls,
+  words.value.DiagnosticErrors,
+]);
+const samples = computed(() =>
+  info.value.samples.map((s, i) => [
+    s.raw == null ? '—' : s.raw + ' ' + (sensor(i)?.unit ?? ''),
+    s.age == null ? '—' : s.age + ' ' + words.value.DiagnosticMs,
+    s.polls ?? '—',
+    s.failures ?? '—',
+  ]),
+);
 const confirmReset = () => ask('reset');
 </script>
 <template>
-  <section id="system">
-    <FirmwareUpdate
-      :ota="maintenance?.ota ?? null"
-      :on-battery="maintenance?.updatesOnBattery ?? false"
-      :online="maintenance?.online ?? null"
-      :unavailable="unavailable"
-      @refresh="refresh"
-      @status="acceptOta"
-      @online="acceptOnline"
-    />
-    <div v-if="unavailable && !preview" class="maintenance-status">
-      <p role="status">{{ words.WebMaintenanceUnavailable }}</p>
-      <button class="subtle" type="button" :disabled="loading || busy" @click="refresh">
-        {{ words.Retry }}
-      </button>
-    </div>
-    <h2>{{ words.About }}</h2>
-    <fieldset>
-      <template v-for="item in info.about" :key="item[0]">
-        <div class="datum">
+  <section id="system" :key="group" class="page-enter">
+    <template v-if="!group">
+      <FirmwareUpdate
+        :ota="maintenance?.ota ?? null"
+        :on-battery="maintenance?.updatesOnBattery ?? false"
+        :online="maintenance?.online ?? null"
+        :unavailable="unavailable"
+        @refresh="refresh"
+        @status="acceptOta"
+        @online="acceptOnline"
+      />
+      <div v-if="unavailable && !preview" class="maintenance-status">
+        <p role="status">{{ words.WebMaintenanceUnavailable }}</p>
+        <button class="subtle" type="button" :disabled="loading || busy" @click="refresh">
+          {{ words.Retry }}
+        </button>
+      </div>
+      <h2>{{ words.About }}</h2>
+      <fieldset>
+        <template v-for="item in info.about" :key="item[0]">
+          <div class="datum">
+            <span>{{ item[0] }}</span>
+            <a
+              v-if="item[0] === words.FirmwareAuthor || item[0] === words.Repository"
+              :href="(item[0] === words.Repository ? 'https://github.com/' : 'https://') + item[1]"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ item[1] }}
+              <ArrowUpRight :size="17" aria-hidden="true" />
+            </a>
+            <strong v-else>{{ item[1] }}</strong>
+          </div>
+        </template>
+      </fieldset>
+      <p v-if="maintenance?.diagnostics.displayHeld" class="error" role="alert">
+        {{ words.WebDisplayHeld }}
+      </p>
+      <SettingsLink to="system/diagnostics" />
+      <MaintenanceBackup
+        :available="maintenance?.backup ?? false"
+        :update-pending="['pending', 'trial'].includes(maintenance?.ota.state ?? '')"
+        @refresh="refresh"
+      />
+      <details>
+        <summary>{{ words.ResetSettings }}</summary>
+        <p>{{ words.ResetScope }}</p>
+        <p>{{ words.ResetPreserved }}</p>
+        <button
+          type="button"
+          class="danger"
+          @click="confirmReset"
+          :aria-busy="operation === 'reset'"
+          :disabled="busy"
+        >
+          {{ words.ResetSettings }}
+        </button>
+      </details>
+    </template>
+    <template v-else>
+      <h2>{{ group === 'system/diagnostics' ? words.Diagnostics : words.Processes }}</h2>
+      <SystemResources
+        :processes="group === 'system/diagnostics/processes'"
+        :fallback="maintenance?.diagnostics"
+      />
+      <template v-if="group === 'system/diagnostics'">
+        <SettingsLink to="system/diagnostics/processes" />
+        <div v-for="item in diagnosticRows" :key="item[0]" class="datum diagnostic">
           <span>{{ item[0] }}</span>
           <strong>{{ item[1] }}</strong>
         </div>
+        <button
+          v-if="maintenance?.diagnostics.journalKiB"
+          type="button"
+          class="subtle"
+          :disabled="busy"
+          :aria-busy="operation === 'journal-download'"
+          @click="journal"
+        >
+          {{ words.WebJournalDownload }}
+        </button>
+        <table class="samples" v-if="samples.length">
+          <thead>
+            <tr>
+              <th scope="col">{{ words.WebMetric }}</th>
+              <th v-for="label in columns" :key="label" scope="col">{{ label }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, i) in samples" :key="i">
+              <th scope="row">
+                <span>
+                  <component :is="metrics[i].icon" :size="16" :color="metrics[i].color" aria-hidden="true" />
+                  {{ metric(i) }}
+                </span>
+              </th>
+              <td v-for="(value, j) in row" :key="j" :class="{ error: j === 3 && Number(value) > 0 }">
+                <span>{{ columns[j] }}</span>
+                {{ value }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </template>
-    </fieldset>
-    <p v-if="maintenance?.diagnostics.displayHeld" class="error" role="alert">
-      {{ words.WebDisplayHeld }}
-    </p>
-    <details @toggle="toggleDiagnostics">
-      <summary>{{ words.Diagnostics }}</summary>
-      <div v-for="item in diagnosticRows" :key="item[0]" class="datum diagnostic">
-        <span>{{ item[0] }}</span>
-        <strong>{{ item[1] }}</strong>
-      </div>
-      <button
-        v-if="maintenance?.diagnostics.journalKiB"
-        type="button"
-        class="subtle"
-        :disabled="busy"
-        :aria-busy="operation === 'journal-download'"
-        @click="journal"
-      >
-        {{ words.WebJournalDownload }}
-      </button>
-      <template v-for="(sample, index) in info.samples" :key="index">
-        <div class="sample">
-          <strong>{{ metric(index) }}</strong>
-          <p>{{ sampleLine(sample, index) }}</p>
-        </div>
-      </template>
-    </details>
-    <MaintenanceBackup
-      :available="maintenance?.backup ?? false"
-      :update-pending="['pending', 'trial'].includes(maintenance?.ota.state ?? '')"
-      @refresh="refresh"
-    />
-    <details>
-      <summary>{{ words.ResetSettings }}</summary>
-      <p>{{ words.ResetScope }}</p>
-      <p>{{ words.ResetPreserved }}</p>
-      <button
-        type="button"
-        class="danger"
-        @click="confirmReset"
-        :aria-busy="operation === 'reset'"
-        :disabled="busy"
-      >
-        {{ words.ResetSettings }}
-      </button>
-    </details>
+    </template>
   </section>
 </template>
 
@@ -213,9 +240,24 @@ const confirmReset = () => ask('reset');
 .datum span {
   color: var(--soft);
 }
+.datum a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  text-underline-offset: 4px;
+  text-decoration-color: #ffffff60;
+  white-space: nowrap;
+}
+.datum a:hover {
+  color: var(--green);
+}
 .datum strong {
   font-weight: 500;
   text-align: right;
+}
+.settings-link {
+  margin-block: 16px;
 }
 .diagnostic {
   padding-block: 9px;
@@ -228,16 +270,78 @@ const confirmReset = () => ask('reset');
   margin-bottom: 24px;
   color: var(--soft);
 }
-.sample {
-  font-size: 0.94rem;
+.samples {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.samples th,
+.samples td {
+  font-weight: 400;
+  padding: 13px 0 13px 10px;
+}
+.samples th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.samples thead,
+.samples td span {
   color: var(--soft);
-  margin-top: 12px;
-  overflow-wrap: anywhere;
+  font-size: 13px;
 }
-.sample strong {
-  color: var(--ink);
+.samples thead th {
+  vertical-align: bottom;
 }
-.sample p {
-  margin-top: 4px;
+.samples tbody tr {
+  border-top: 1px solid var(--border);
+}
+.samples th span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.samples th svg {
+  flex: none;
+}
+.samples td span {
+  display: none;
+}
+#system {
+  container-type: inline-size;
+}
+@container (max-width:590px) {
+  .samples,
+  .samples tbody {
+    display: block;
+  }
+  .samples thead {
+    display: none;
+  }
+  .samples tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-block: 16px;
+    text-align: left;
+  }
+  .samples tbody tr:last-child {
+    padding-bottom: 0;
+  }
+  .samples tbody th {
+    grid-column: 1/-1;
+    font-size: 16px;
+  }
+  .samples th,
+  .samples td {
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .samples td span {
+    display: block;
+    margin-bottom: 2px;
+  }
 }
 </style>

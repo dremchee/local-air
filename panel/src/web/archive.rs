@@ -1,4 +1,4 @@
-//! Only a fixed sensor and period cross the authenticated HTTP boundary.
+//! Only a known sensor or the complete dashboard and a fixed period can be requested.
 //! The worker builds the station path from the same clock policy as the LCD.
 use super::settings::Reply;
 use crate::SENSORS;
@@ -36,15 +36,37 @@ impl Source {
             "30d" => Window::Month,
             _ => return Err(404),
         };
-        let sensor = KEYS.iter().position(|k| *k == key).ok_or(404u16)?;
+        let sensor = KEYS.iter().position(|k| *k == key);
+        if key != "all" && sensor.is_none() {
+            return Err(404);
+        }
         let _slot = self.reading.try_lock().map_err(|_| 503u16)?;
         let (query, get) = self.current.lock().map_err(|_| 503u16)?.ok_or(503u16)?;
         let data = get(&query.history_path(window)).map_err(|_| 503u16)?;
         if data["history_pending"] == true {
             return Ok(json!({"pending":true}));
         }
+        // All overview charts must share a single station read and clock snapshot.
+        if let Some(index) = sensor {
+            return Self::render(&query, &data, window, index);
+        }
+        let mut charts = Vec::with_capacity(KEYS.len());
+        for index in 0..KEYS.len() {
+            let chart = Self::render(&query, &data, window, index)?;
+            if chart["pending"] == true {
+                return Ok(chart);
+            }
+            charts.push(chart);
+        }
+        let mut result = json!({});
+        result["charts"] = Value::Array(charts);
+        Ok(result)
+    }
+
+    fn render(query: &Query, data: &Value, window: Window, sensor: usize) -> Reply {
+        let key = KEYS[sensor];
         let series = query
-            .series(&data, window, Metric::Sensor(SENSORS[sensor]))
+            .series(data, window, Metric::Sensor(SENSORS[sensor]))
             .map_err(|_| 503u16)?;
         if series.loaded_ms.div_euclid(Window::Day.step())
             != query.now_ms.div_euclid(Window::Day.step())
@@ -98,7 +120,7 @@ impl Source {
             })
             .collect();
         Ok(
-            json!({"window":period, "sensor":key, "unit":units.localized_label(SENSORS[sensor],locale),
+            json!({"window":window.name(), "sensor":key, "unit":units.localized_label(SENSORS[sensor],locale),
             "slots":slots, "next_ms":Window::Day.step()-series.loaded_ms.rem_euclid(Window::Day.step())}),
         )
     }
@@ -136,6 +158,30 @@ mod tests {
         app.screen.clock_unavailable = true;
         source.update(&app, |_| panic!("clock unavailable"));
         assert_eq!(source.load("/api/history/24h/co2"), Err(503));
+    }
+
+    #[test]
+    fn overview_uses_one_snapshot_for_all_sensors() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        let source = Source::default();
+        source.update(&device(), |_| {
+            READS.fetch_add(1, Ordering::Relaxed);
+            let mut data = json!({"simulated":false,"now_ms":NOW,"step_ms":900000,
+                "end_ms":NOW,"window":"24h","offsets_applied":true,"sensors":{}});
+            for key in KEYS {
+                data["sensors"][key] = json!(vec![20; 96]);
+            }
+            Ok(data)
+        });
+        let result = source.load("/api/history/24h/all").unwrap();
+        assert_eq!(READS.load(Ordering::Relaxed), 1);
+        for (index, key) in KEYS.iter().enumerate() {
+            let chart = &result["charts"][index];
+            assert_eq!(chart["sensor"], *key);
+            assert_eq!(chart["slots"].as_array().unwrap().len(), 96);
+            assert_eq!(chart["slots"][0][0], result["charts"][0]["slots"][0][0]);
+        }
     }
 
     #[test]

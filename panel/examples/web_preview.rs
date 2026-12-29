@@ -41,29 +41,33 @@ fn demo_history(path: &str) -> air_display::Result<Value> {
         data["end_ms"] = json!(starts[29] * 1000);
         data["day_starts_s"] = json!(starts);
     }
-    for (key, (base, span)) in air_display::KEYS.into_iter().zip([
-        (4., 13.),
-        (60., 205.),
-        (530., 610.),
-        (38., 16.),
-        (20.8, 4.6),
-    ]) {
+    for (index, (key, (base, span))) in air_display::KEYS
+        .into_iter()
+        .zip([
+            (4., 13.),
+            (60., 205.),
+            (530., 610.),
+            (38., 16.),
+            (20.8, 4.6),
+        ])
+        .enumerate()
+    {
         let column: Vec<_> = (0..window.count())
             .map(|i| {
-                let x = i as f64;
+                let x = i as f64 * (0.8 + index as f64 * 0.09) + index as f64 * 8.;
                 if i == 12 {
                     return Value::Null;
                 }
                 if window == Window::Month {
                     let low = base + span * (0.1 + 0.12 * (x * 0.75).sin());
                     let high =
-                        base + span * (0.9 + 0.3 * (x * 0.47).sin() + 0.16 * (x * 2.7).cos());
+                        base + span * (0.9 + 0.3 * (x * 0.47).sin() + 0.12 * (x * 1.37).cos());
                     json!({"min":low,"max":high})
                 } else {
                     let wave = 0.43
                         + 0.31 * (x * 0.15).sin()
                         + 0.14 * (x * 0.34).cos()
-                        + 0.06 * (x * 1.83).sin();
+                        + 0.035 * (x * 1.03).sin();
                     let peak = 0.6 * (-((x - 46.) / 4.).powi(2)).exp();
                     json!(base + span * (wave + peak))
                 }
@@ -74,6 +78,38 @@ fn demo_history(path: &str) -> air_display::Result<Value> {
     Ok(data)
 }
 
+// Exercise the panel's weather parser without contacting a weather provider.
+fn demo_weather(now: i64) -> Value {
+    let hourly: Vec<_> = (0..24)
+        .map(|i| {
+            let at = (now / 3600 + i) * 3600;
+            let hour = (at / 3600 + 3) % 24;
+            let temp = [
+                -6, -6, -6, -6, -7, -8, -9, -10, -11, -10, -9, -8, -7, -6, -5, -4, -4, -5, -6, -7,
+                -7, -8, -8, -7,
+            ][hour as usize];
+            let sky = match hour {
+                9..=12 => "partly_cloudy",
+                13..=16 => "sun",
+                17..=19 => "cloud",
+                20..=23 => "snow",
+                _ => "partly_cloudy_night",
+            };
+            json!({"at_s":at,"temp":temp,"sky":sky,"aqi":43+i%9})
+        })
+        .collect();
+    let noon = (now + 10800).div_euclid(86400) * 86400 + 9 * 3600;
+    let daily = [
+        (-11,-4,"partly_cloudy"),(-11,-3,"snow"),(-7,-1,"cloud"),(-6,0,"snow"),
+        (-10,-4,"partly_cloudy"),(-13,-6,"sun"),(-11,-5,"sun")
+    ].into_iter().enumerate().map(|(i,(low,high,day))| {
+        json!({"at_s":noon + i as i64*86400,"low":low,"high":high,"day":day,"night":"moon","aqi_min":31+i,"aqi_max":56+i})
+    }).collect::<Vec<_>>();
+    json!({"city":"Europe/Moscow", "source":"open_meteo_v1", "status":"ready",
+        "issued_s":now,"hourly":hourly,"uv":1,
+        "daily":daily})
+}
+
 fn main() -> air_display::Result<()> {
     let dir = std::env::temp_dir().join(format!("cgs1-preview-{}", std::process::id()));
     fs::DirBuilder::new().mode(0o700).create(&dir)?;
@@ -82,6 +118,7 @@ fn main() -> air_display::Result<()> {
     nav.screen.prefs.web_enabled = true;
     nav.editors.cjk = true;
     nav.sensors.can_pm25 = true;
+    nav.screen.prefs.location = air_display::location::Selection::from_key("Europe/Moscow");
     nav.sync_display_time(Some(1_797_379_200));
     Profile {
         host: Ipv4Addr::new(192, 168, 1, 20),
@@ -128,6 +165,7 @@ fn main() -> air_display::Result<()> {
             }
             last_check = Instant::now();
         }
+        ui.app.sync_display_time(Some(demo_ms() / 1000));
         let tick = start.elapsed().as_secs() / 5;
         if last_sample != Some(tick) {
             last_sample = Some(tick);
@@ -142,8 +180,12 @@ fn main() -> air_display::Result<()> {
                 }
                 sensors.insert(key.into(), sample);
             }
+            let now = demo_ms() / 1000;
+
+            ui.app.outdoor_update(Some(Ok(&demo_weather(now))));
             ui.app.observe(
                 &serde_json::json!({"version":1,"now_ms":demo_ms(),"history_day_starts":true,
+                "co2_service":{"phase":"idle","abc_hours":180}, "tvoc_reset_run":0,
                 "sensors":sensors}),
             )?;
         }

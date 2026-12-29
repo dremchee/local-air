@@ -42,27 +42,6 @@ impl From<Preferences> for Regional {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Sensors {
-    pm25: bool,
-    offsets: [air_offsets::Adjustment; 5],
-}
-impl From<Preferences> for Sensors {
-    fn from(p: Preferences) -> Self {
-        Self {
-            pm25: p.pm25.enabled,
-            offsets: p.offsets.0,
-        }
-    }
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Edit<T> {
-    before: T,
-    after: T,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Reset {
@@ -70,7 +49,7 @@ struct Reset {
     forget_wifi: bool,
     display: super::settings::Display,
     regional: Regional,
-    sensors: Sensors,
+    sensors: super::sensors::Sensors,
 }
 
 #[derive(Deserialize)]
@@ -150,6 +129,26 @@ pub(super) fn commit(
     Ok(())
 }
 
+pub(super) fn resources(nav: &mut App, processes: bool) -> Value {
+    // One-second clients may skip a poll. Expire even if the tab disappears.
+    let until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+    nav.about.web_resources_until = until;
+    if processes {
+        nav.about.web_processes_until = until;
+    }
+    let data = &nav.about.resources;
+    let capacities = data
+        .capacities()
+        .map(|c| c.map(|c| json!({"free":c.free,"total":c.total,"available":c.available})));
+    let tasks = (processes && !data.loading_processes()).then(|| {
+        data.processes
+            .iter()
+            .map(|p| json!({"name":p.name,"cpu":p.cpu,"mib":p.mib}))
+            .collect::<Vec<_>>()
+    });
+    json!({"history":&data.history[..],"cores":data.cores,"capacities":capacities,"processes":tasks})
+}
+
 pub(super) fn info(nav: &App) -> Value {
     let p = nav.screen.prefs;
     let locale = p.locale;
@@ -188,7 +187,16 @@ pub(super) fn info(nav: &App) -> Value {
             Failure::Connection => Key::ConnectionFailed,
         })
     });
-    json!({"locale":locale,"languages":languages,"local":local,"pm25":nav.sensors.can_pm25,"samples":nav.about.web_samples(),
+    let outside = nav.forecast.home_report(&nav.screen).map(|report| {
+        let current = &report.hourly[0];
+        let sky = super::weather::sky(current.sky);
+        let temp = p
+            .units
+            .convert(crate::Sensor::Temperature, current.temp.into());
+        json!({"sky":sky,"temp":format!("{:.0}°",temp.round()+0.),"aqi":current.aqi,
+            "city":report.label_override().unwrap_or_else(||report.city.label(locale))})
+    });
+    json!({"calibration":super::sensors::status(nav),"outside":outside,"locale":locale,"languages":languages,"local":local,"second":nav.screen.unix.rem_euclid(60),"pm25":nav.sensors.can_pm25,"samples":nav.about.web_samples(),
         "about":nav.about.rows(locale,crate::about::APP),"panelVersion":env!("CARGO_PKG_VERSION"),"versions":nav.maintenance.update.ids(),"trial":nav.maintenance.update.trial(),
         "recover":nav.screen.clock_unavailable && nav.editors.datetime.recovery_minimum().is_some(),"check":t(check),"canCheck":!matches!(nav.maintenance.update.state(),State::Unavailable|State::Checking),
         "checking":nav.maintenance.update.state()==State::Checking,
@@ -219,22 +227,8 @@ pub(super) fn handle(
             commit(nav, p, save)?;
             Ok(json!({}))
         }
-        "/api/sensors" => {
-            let edit: Edit<Sensors> = serde_json::from_slice(body).map_err(|_| 422u16)?;
-            if edit.before != Sensors::from(p)
-                || matches!(nav.navigation.page, Page::Offset(_) | Page::Pm25)
-            {
-                return Err(409);
-            }
-            let after = edit.after;
-            if p.pm25.enabled != after.pm25 && !nav.sensors.can_pm25 {
-                return Err(409);
-            }
-            p.pm25.set_enabled(after.pm25);
-            p.offsets.0 = after.offsets;
-            commit(nav, p, save)?;
-            Ok(json!({"sensors":Sensors::from(p)}))
-        }
+        "/api/sensors" => super::sensors::apply(nav, body, save),
+        "/api/calibration" => super::sensors::open(nav, body),
         "/api/regional" => {
             let edit: RegionEdit = serde_json::from_slice(body).map_err(|_| 422u16)?;
             if edit.before != Regional::from(p)
@@ -357,7 +351,7 @@ pub(super) fn handle(
                 || nav.connectivity.wifi.busy()
                 || input.display != super::settings::Display::from(p)
                 || input.regional != Regional::from(p)
-                || input.sensors != Sensors::from(p)
+                || input.sensors != super::sensors::Sensors::read(nav)
             {
                 return Err(409);
             }

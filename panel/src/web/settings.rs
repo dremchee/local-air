@@ -18,6 +18,8 @@ pub(super) struct Display {
     night: bool,
     from: u16,
     to: u16,
+    wrap: bool,
+    effect: usize,
     automatic: bool,
     manual: u16,
     percent: bool,
@@ -35,6 +37,11 @@ impl From<Preferences> for Display {
             night: p.night,
             from: p.from,
             to: p.to,
+            wrap: p.wrap,
+            effect: crate::screen::EFFECTS
+                .iter()
+                .position(|&e| e == p.effect)
+                .unwrap_or_default(),
             automatic: p.automatic,
             manual: p.manual,
             percent: p.percent,
@@ -96,7 +103,14 @@ impl Request {
         }
         let changed = !matches!(
             self.route.as_str(),
-            "/api/settings" | "/api/info" | "/api/samples" | "backup.snapshot" | "backup.check"
+            "/api/settings"
+                | "/api/info"
+                | "/api/samples"
+                | "/api/forecast"
+                | "/api/resources"
+                | "/api/resources/processes"
+                | "backup.snapshot"
+                | "backup.check"
         );
         let result = handle(&self.route, &self.body, nav, dir, save);
         let _ = self.reply.send(result);
@@ -117,8 +131,12 @@ fn handle(
         "/api/weather" => super::weather::start(nav, body),
         "/api/weather/result" => super::weather::result(nav, dir, body),
         "/api/time" => super::time::apply(dir, body),
+        "/api/forecast" => Ok(super::weather::forecast(nav)),
+        "/api/resources" | "/api/resources/processes" => {
+            Ok(super::panel::resources(nav, route.ends_with("/processes")))
+        }
         "/api/samples" => Ok(json!({
-            "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples(),
+            "calibration": super::sensors::status(nav), "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples(),
             "readings": nav.about.readings.public(nav)
         })),
         "/api/settings" => {
@@ -126,7 +144,7 @@ fn handle(
             Ok(
                 json!({"weather":super::weather::public(nav),"mqtt":profile.as_ref().map(public),"display":Display::from(nav.screen.prefs),
                 "regional":super::panel::Regional::from(nav.screen.prefs),
-                "sensors":super::panel::Sensors::from(nav.screen.prefs),
+                "sensors":super::sensors::Sensors::read(nav),
                 "time":super::time::public(dir),
                 "info":super::panel::info(nav)}),
             )
@@ -178,7 +196,11 @@ fn handle(
             super::panel::ready(nav)?;
             if matches!(
                 nav.navigation.page,
-                Page::NightTime(_) | Page::Pm25Time(_) | Page::Offset(_) | Page::Units(_)
+                Page::NightTime(_)
+                    | Page::Pm25Time(_)
+                    | Page::Offset(_)
+                    | Page::Units(_)
+                    | Page::Navigation
             ) || edit.before != Display::from(nav.screen.prefs)
             {
                 return Err(409);
@@ -198,6 +220,8 @@ fn handle(
                 return Err(422);
             }
             p.saver_options = d.saver_options;
+            p.wrap = d.wrap;
+            p.effect = *crate::screen::EFFECTS.get(d.effect).ok_or(422u16)?;
             p.night = d.night;
             p.from = d.from;
             p.to = d.to;

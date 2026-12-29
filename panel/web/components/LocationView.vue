@@ -218,9 +218,4 @@ output {
 .fields {
   display: contents;
 }
-@media (max-width: 820px) {
-  form > h2 {
-    display: none;
-  }
-}
 </style>

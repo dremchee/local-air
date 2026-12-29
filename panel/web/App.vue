@@ -1,268 +1,286 @@
 <script setup lang="ts">
-import { LogOut } from '@lucide/vue';
-import { computed, shallowRef, watch } from 'vue';
+import { ArrowLeft, Clock3 } from '@lucide/vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterView, useRouter } from 'vue-router';
 
+import { lastResponse, unreachable } from './api';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import LoginView from './components/LoginView.vue';
+import SettingsView from './components/SettingsView.vue';
 import ToastStack from './components/ToastStack.vue';
-import { pages } from './router';
+import { groups } from './groups';
+import { mainPages } from './router';
+import { sections } from './sections';
 import { provideStation } from './station';
 import type { Language } from './types';
-
 const props = defineProps<{ language: Language }>();
-const { words, restoring, preview, session, revision, operation, busy, tab, logout, confirmation } =
+const { words, restoring, preview, session, revision, busy, tab, page, confirmation, feed, language } =
   provideStation(props.language);
 const router = useRouter();
-const links = computed(() =>
-  pages.map(({ name, icon, label }) => ({ id: name, icon, label: words.value[label] ?? label })),
+const inner = computed(() => sections.some((p) => p.name === tab.value));
+const parent = computed(() => page.value.split('/').slice(0, -1).join('/') || 'settings');
+const parentLabel = computed(
+  () =>
+    groups[parent.value as keyof typeof groups] ??
+    sections.find((s) => s.name === parent.value)?.label ??
+    'Settings',
 );
-const activeIcon = computed(() => links.value.find((item) => item.id === tab.value)?.icon);
-const backwards = shallowRef(false);
-watch(tab, (next, previous) => {
-  const index = (name: string) => pages.findIndex((page) => page.name === name);
-  backwards.value = index(next) < index(previous);
+function goUp() {
+  const target = { name: parent.value };
+  if (window.history.state?.back === router.resolve(target).fullPath) router.back();
+  else router.replace(target);
+}
+const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href;
+const online = ref(navigator.onLine);
+function network() {
+  online.value = navigator.onLine;
+}
+onMounted(() => {
+  window.addEventListener('offline', network);
+  window.addEventListener('online', network);
 });
-function selectTab(name: string) {
-  if (!busy.value) void router.push({ name });
-}
-function changeTab(event: Event) {
-  selectTab((event.target as HTMLSelectElement).value);
-}
+onUnmounted(() => {
+  window.removeEventListener('offline', network);
+  window.removeEventListener('online', network);
+});
+const offline = computed(() => !online.value || unreachable.value || feed.value === 'offline');
+const stamp = computed(() =>
+  lastResponse.value?.toLocaleTimeString(language.value.locale, { hour: '2-digit', minute: '2-digit' }),
+);
 </script>
 <template>
   <div v-if="restoring" id="startup" role="status">{{ words.MqttChecking }}</div>
-  <template v-else>
-    <div id="demo" v-show="preview">{{ words.WebPreview }}</div>
-    <main>
-      <LoginView v-if="!session" />
-      <section id="settings" v-else :key="revision">
-        <header>
-          <h1 class="brand">
-            Local Air
-            <span>· CGS1</span>
-            <button
-              type="button"
-              class="version"
-              :title="words.SystemUpdate"
-              :aria-label="words.SystemUpdate + ' · Local Air v' + session.info.panelVersion"
-              :disabled="busy"
-              @click="selectTab('system')"
-            >
-              v{{ session.info.panelVersion }}
-            </button>
-          </h1>
+  <main v-else>
+    <template v-if="!session">
+      <p v-if="preview" class="demo">{{ words.WebPreview }}</p>
+      <LoginView :icon="icon" />
+    </template>
+    <section id="settings" v-else :key="revision">
+      <header>
+        <h1>
+          <img alt="" :src="icon" />
+          Local Air
+        </h1>
+        <nav :aria-label="'Local Air'">
           <button
-            type="button"
-            id="logout"
-            :aria-busy="operation === 'logout'"
-            @click="logout"
+            v-for="p in mainPages"
+            :key="p.name"
+            :data-tab="p.name"
+            :aria-current="(inner ? 'settings' : tab) === p.name ? 'page' : undefined"
             :disabled="busy"
-            :aria-label="words.WebSignOut"
+            @click="router.push({ name: p.name })"
           >
-            <LogOut class="icon" aria-hidden="true" />
-            <span>{{ words.WebSignOut }}</span>
+            <component :is="p.icon" aria-hidden="true" :size="19" />
+            {{ words[p.label] }}
           </button>
-        </header>
-        <div class="layout">
-          <nav :aria-label="words.Settings">
-            <component :is="activeIcon" class="icon active-icon" aria-hidden="true" />
-            <select :aria-label="words.Settings" :value="tab" @change="changeTab" :disabled="busy">
-              <option v-for="item in links" :key="item.id" :value="item.id">{{ item.label }}</option>
-            </select>
-            <button
-              type="button"
-              v-for="item in links"
-              :key="item.id"
-              :data-tab="item.id"
-              @click="selectTab(item.id)"
-              :aria-current="tab === item.id ? 'page' : undefined"
-              :disabled="busy"
-            >
-              <component :is="item.icon" class="icon" aria-hidden="true" />
-              <span>{{ item.label }}</span>
-            </button>
-          </nav>
-          <div class="work" :class="{ backwards }">
-            <RouterView v-slot="{ Component }">
-              <KeepAlive
-                include="DisplayView,SensorsView,RegionalView,LocationView,MqttView,WifiView,SystemView"
-                :max="7"
-              >
-                <component :is="Component" />
-              </KeepAlive>
-            </RouterView>
-          </div>
+        </nav>
+        <div class="status">
+          <button
+            class="version"
+            :title="words.SystemUpdate"
+            :disabled="busy"
+            @click="router.push('/system')"
+          >
+            v{{ session.info.panelVersion }}
+          </button>
+          <span role="status" :class="{ offline }">{{ offline ? words.WebOffline : words.WebOnline }}</span>
         </div>
-        <ToastStack />
-      </section>
-    </main>
+      </header>
+      <div class="layout" :class="{ inner }">
+        <SettingsView v-if="inner" sidebar />
+        <div class="work">
+          <button
+            v-if="inner"
+            type="button"
+            class="back"
+            :aria-label="words[parentLabel]"
+            :disabled="busy"
+            @click="goUp"
+          >
+            <ArrowLeft :size="22" />
+          </button>
+          <RouterView v-slot="{ Component }">
+            <KeepAlive
+              include="ScreenView,DisplayView,SensorsView,RegionalView,LocationView,MqttView,WifiView,SystemView"
+              :max="8"
+            >
+              <component :is="Component" />
+            </KeepAlive>
+          </RouterView>
+        </div>
+      </div>
+      <footer>
+        <span v-if="stamp">
+          <Clock3 :size="15" />
+          {{ words.WebUpdated }} {{ stamp }}
+        </span>
+        <span v-if="preview" :title="words.WebPreview">{{ words.WebDemoValues }}</span>
+      </footer>
+      <ToastStack />
+    </section>
     <ConfirmDialog v-if="confirmation" :dialog="confirmation" @close="confirmation = undefined" />
-  </template>
+  </main>
 </template>
-
 <style scoped>
-#demo {
-  padding: 9px;
-  font-size: 0.81rem;
-  text-align: center;
-  color: var(--amber);
-}
 main {
-  max-width: 1000px;
+  max-width: 1132px;
   margin: auto;
 }
-header,
-#logout {
-  display: flex;
-  align-items: center;
+.demo {
+  text-align: center;
+  color: var(--soft);
+  padding: 18px;
 }
 header {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--row);
-  gap: 28px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 0 62px;
 }
-.brand {
+h1,
+.status,
+footer,
+footer span,
+.status span {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  gap: 11px;
 }
-:where(.brand) span {
-  margin-left: 6px;
+h1 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+img {
+  width: 36px;
+  color-scheme: dark;
+}
+
+header nav {
+  display: flex;
+  gap: 8px;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 4px;
+}
+header nav button,
+.version {
+  background: transparent;
   color: var(--soft);
-  font-size: 0.8em;
-  font-weight: 450;
+  font-weight: 400;
+  padding: 0 20px;
+  min-height: 42px;
+}
+header nav button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+header nav button:hover,
+.version:hover {
+  color: var(--ink);
+}
+header nav button[aria-current] {
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 12px;
+}
+.status {
+  justify-content: end;
+  font-size: 15px;
+  white-space: nowrap;
 }
 .version {
-  margin-left: 10px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--ink);
-  background: var(--row);
-  padding: 0 9px;
-  min-height: 28px;
-  letter-spacing: 0.01em;
+  padding: 0 3px;
 }
-#logout {
-  margin-left: auto;
-  padding: 0 14px;
-  background: transparent;
-  color: var(--soft);
+.status span::before {
+  content: '';
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--green);
 }
-.layout {
+.status span.offline::before {
+  background: var(--amber);
+}
+.inner {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: clamp(32px, 6vw, 84px);
-  padding-top: 36px;
-}
-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-self: start;
-  position: sticky;
-  top: 24px;
-}
-nav button {
-  font-size: 1.07rem;
-  justify-content: start;
-  text-align: left;
-  gap: 12px;
-  min-height: 50px;
-  background: transparent;
-  color: var(--soft);
-}
-nav button:disabled {
-  opacity: 1;
-}
-nav button:hover {
-  background: var(--field);
-}
-nav button[aria-current] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-nav button span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  grid-template-columns: 27% minmax(0, 1fr);
+  gap: 5%;
 }
 .work {
+  position: relative;
   min-width: 0;
-  /* Leave room below the last action row for a one-line confirmation. */
-  padding-bottom: 66px;
 }
-.backwards {
-  --page-offset: -10px;
+.back {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  padding: 0;
+  width: 46px;
+  background: var(--card);
+  border-radius: 50%;
 }
-@media (prefers-reduced-motion: no-preference) {
-  /* Cached views are reinserted on navigation. Multi-form views animate as one. */
-  .work > :deep(:is(form, section)) {
-    animation: page-in 220ms var(--ease-out);
+footer {
+  justify-content: space-between;
+  margin-top: 44px;
+  font-size: 14px;
+  color: var(--soft);
+}
+@media (max-width: 1060px) {
+  header nav button {
+    padding-inline: 13px;
   }
-  @keyframes page-in {
-    from {
-      opacity: 0;
-      transform: translateY(var(--page-offset, 10px));
-    }
+  h1 {
+    font-size: 20px;
+  }
+  .status {
+    font-size: 13px;
   }
 }
-.active-icon,
-nav select {
-  display: none;
-  margin: 0;
-}
-@media (max-height: 565px) {
-  nav {
-    position: static;
-  }
-}
-@media (max-width: 820px) {
-  .layout {
-    display: block;
-    padding-top: 20px;
-  }
-  nav {
-    position: relative;
-    top: auto;
-    flex-direction: row;
-    margin-bottom: 20px;
-    gap: 6px;
-  }
+@media (max-width: 850px) {
   header {
-    padding: 16px 0;
-    gap: 12px;
+    grid-template-columns: 1fr auto;
+    padding: 16px 0 26px;
+    gap: 16px;
   }
-  nav button {
+  header nav {
+    grid-area: 2/1/3/-1;
+    gap: 0;
+  }
+  header nav button {
+    flex: 1 1 auto;
+    font-size: 14px;
+    padding: 0 3px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  header nav button :deep(svg) {
     display: none;
   }
-  .active-icon {
+  .inner {
     display: block;
-    position: absolute;
-    top: 50%;
-    left: 14px;
-    transform: translateY(-50%);
-    pointer-events: none;
   }
-  nav select {
-    display: block;
-    padding-left: 48px;
-    background-color: var(--row);
-    font-weight: 550;
+  .back {
+    width: 36px;
+    min-height: 36px;
+    top: 0;
+  }
+  img {
+    width: 30px;
+  }
+  footer {
+    margin-top: 30px;
+    font-size: 12px;
   }
 }
-@media (max-width: 550px) {
-  .brand {
-    font-size: 1.05rem;
+@media (max-width: 380px) {
+  header nav button {
+    font-size: 12px;
   }
-  #logout {
-    padding: 0 8px;
-    min-width: 40px;
-  }
-  #logout span {
-    display: none;
+  .status {
+    gap: 4px;
   }
 }
 </style>

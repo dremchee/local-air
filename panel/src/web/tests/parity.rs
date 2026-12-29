@@ -152,3 +152,64 @@ fn web_saver_rejects_stale_options_invalid_delays_and_hidden_readings() {
     assert_eq!(apply(&mut nav, &dir.0, "/api/display", form), Err(409));
     assert!(nav.screen.prefs.saver_options.date);
 }
+
+#[test]
+fn web_sensor_schedule_keeps_a_visible_card_and_remembers_the_interval() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    nav.sensors.can_pm25 = true;
+    let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+    let mut form = edit(&data, "sensors");
+    for (field, invalid) in [
+        ("hidden_cards", json!([true, true, true, true, true])),
+        ("interval", json!(4)),
+        ("from", json!(1440)),
+        ("abc", json!(true)),
+    ] {
+        let mut bad = form.clone();
+        bad["after"][field] = invalid;
+        assert_eq!(apply(&mut nav, &dir.0, "/api/sensors", bad), Err(422));
+    }
+    let old = nav.navigation.selected;
+    form["after"]["hidden_cards"][old] = json!(true);
+    form["after"]["night"] = json!(true);
+    form["after"]["pm25"] = json!(true);
+    form["after"]["own_night"] = json!(true);
+    form["after"]["from"] = json!(1350);
+    form["after"]["interval"] = json!(2);
+    let response = apply(&mut nav, &dir.0, "/api/sensors", form.clone()).unwrap();
+    assert_ne!(nav.navigation.selected, old);
+    assert_eq!(nav.navigation.selected, nav.screen.prefs.card);
+    assert_eq!(response["sensors"]["interval"], 2);
+    assert_eq!(response["sensors"]["night"], true);
+    assert_eq!(apply(&mut nav, &dir.0, "/api/sensors", form), Err(409));
+    let mut next = edit(&response, "sensors");
+    next["after"]["night"] = json!(false);
+    let saved = apply(&mut nav, &dir.0, "/api/sensors", next).unwrap();
+    assert_eq!(saved["sensors"]["interval"], 2);
+    assert_eq!(saved["sensors"]["night"], false);
+    assert_eq!(saved["sensors"]["from"], 1350);
+}
+
+#[test]
+fn calibration_only_opens_the_device_page() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    let request = json!({"sensor":"tvoc"});
+    assert_eq!(
+        apply(&mut nav, &dir.0, "/api/calibration", request.clone()),
+        Err(409)
+    );
+    nav.editors.offset.tvoc = Some(0);
+    let prefs = nav.screen.prefs;
+    apply(&mut nav, &dir.0, "/api/calibration", request.clone()).unwrap();
+    assert_eq!(
+        nav.navigation.page,
+        crate::nav::Page::Offset(crate::offset::View::ResetTvoc)
+    );
+    assert!(prefs == nav.screen.prefs);
+    assert_eq!(
+        apply(&mut nav, &dir.0, "/api/calibration", request),
+        Err(409)
+    );
+}

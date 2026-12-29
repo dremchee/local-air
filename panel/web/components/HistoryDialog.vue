@@ -2,13 +2,19 @@
 import { computed, onMounted, onUnmounted, shallowRef, watch } from 'vue';
 
 import { request } from '../api';
+import { slotIndex } from '../history';
 import type { Card } from '../readings';
 import { useStation } from '../station';
-import type { Period, Slot } from '../types';
+import type { Period, Slot, Series as HistorySeries } from '../types';
+import ChartStats from './ChartStats.vue';
 import ModalDialog from './ModalDialog.vue';
 
-const { chartSensor, animateOpen, liveCard } = defineProps<{
+const { chartSensor, animateOpen, liveCard, initialPeriod, initialSlot, cached, expires } = defineProps<{
   chartSensor: number;
+  initialPeriod: Period;
+  initialSlot: number | null;
+  cached?: HistorySeries;
+  expires: number;
   animateOpen: boolean;
   liveCard?: Card;
 }>();
@@ -32,15 +38,17 @@ function columns(slots: Slot[]) {
   }));
 }
 
-type Series = { bars: ReturnType<typeof columns>; unit: string; until: number };
+type Series = { slots: Slot[]; bars: ReturnType<typeof columns>; unit: string; until: number };
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 const cache = new Map<Period, Series>();
-const period = shallowRef<Period>('24h');
+const period = shallowRef<Period>(initialPeriod);
 const animateChart = shallowRef(animateOpen);
 const cursor = shallowRef(0);
 const chartUnit = shallowRef('');
 const chartState = shallowRef<'loading' | 'ready' | 'empty' | 'error'>('loading');
+const chartSlots = shallowRef<Slot[]>([]);
+let openingSlot = initialSlot;
 const bars = shallowRef<Series['bars']>([]);
 const selectedBar = computed(() => bars.value[cursor.value]);
 const chartText = computed(() => {
@@ -59,6 +67,9 @@ const axisLabels = computed(() =>
     ? [0, 1, 2, 3, 4].map((n) => bars.value[Math.round(((bars.value.length - 1) * n) / 4)].tick)
     : [],
 );
+function hover(event: PointerEvent) {
+  if (event.pointerType === 'mouse' && !event.buttons) cursor.value = slotIndex(event, bars.value.length);
+}
 function cancel() {
   clearTimeout(timer);
   generation++;
@@ -78,7 +89,16 @@ function changePeriod(event: MouseEvent) {
   }
 }
 onMounted(() => {
-  void loadChart('24h');
+  // Opening the detail view should not reread the same archive snapshot.
+  if (cached && cached.window === initialPeriod) {
+    cache.set(initialPeriod, {
+      slots: cached.slots,
+      bars: columns(cached.slots),
+      unit: cached.unit,
+      until: expires,
+    });
+  }
+  void loadChart(initialPeriod);
   document.addEventListener('visibilitychange', resume);
 });
 watch(language, resume);
@@ -109,15 +129,23 @@ async function loadChart(next: Period, refresh = false, attempt = 0) {
       }
       if (data.sensor !== key || data.window !== next || data.slots.length !== (next === '24h' ? 96 : 30))
         throw new TypeError();
-      series = { bars: columns(data.slots), unit: data.unit, until: Date.now() + data.next_ms + 1000 };
+      series = {
+        slots: data.slots,
+        bars: columns(data.slots),
+        unit: data.unit,
+        until: Date.now() + data.next_ms + 1000,
+      };
       cache.set(next, series);
     }
     const previous = refresh && cursor.value < bars.value.length - 1 ? selectedBar.value?.label : null;
     const kept = series.bars.findIndex((b) => b.label === previous);
     const last = series.bars.findLastIndex((b) => b.high);
     chartUnit.value = series.unit;
+    chartSlots.value = series.slots;
     bars.value = series.bars;
-    cursor.value = kept >= 0 ? kept : Math.max(0, last);
+    cursor.value =
+      kept >= 0 ? kept : next === initialPeriod && openingSlot !== null ? openingSlot : Math.max(0, last);
+    openingSlot = null;
     chartState.value = last < 0 ? 'empty' : 'ready';
     timer = setTimeout(() => loadChart(next, true), Math.max(1000, series.until - Date.now()));
   } catch (e) {
@@ -189,6 +217,7 @@ async function loadChart(next: Period, refresh = false, attempt = 0) {
             min="0"
             :max="period === '24h' ? 95 : 29"
             v-model.number="cursor"
+            @pointermove="hover"
             :aria-label="words.History"
             :aria-valuetext="chartText"
           />
@@ -196,6 +225,7 @@ async function loadChart(next: Period, refresh = false, attempt = 0) {
         <div class="axis" aria-hidden="true">
           <template v-for="label in axisLabels" :key="label"><span>{{ label }}</span></template>
         </div>
+        <ChartStats :slots="chartSlots" :unit="chartUnit" />
       </div>
     </div>
     <details>

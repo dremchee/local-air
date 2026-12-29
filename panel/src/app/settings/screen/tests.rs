@@ -23,6 +23,17 @@ fn idle_deadline_tracks_wall_clock_precision_and_power_even_while_off() {
         screen.next_deadline(now, fraction),
         now + D::from_millis(250)
     );
+    screen.prefs.saver = EYES;
+    screen.prefs.saver_options.clock = options::Clock::Always;
+    assert_eq!(
+        screen.next_deadline(now, fraction),
+        now + D::from_millis(250)
+    );
+    screen.prefs.saver_options.clock = options::Clock::Never;
+    assert_eq!(
+        screen.next_deadline(now, fraction),
+        now + D::from_millis(48250)
+    );
     screen.mode = Mode::Off;
     screen.power_key(true, now);
     assert_eq!(

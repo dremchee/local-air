@@ -25,6 +25,8 @@ impl Egui {
                 Key::Version,
                 concat!("Local Air ", env!("CARGO_PKG_VERSION")),
             ),
+            (Key::FirmwareAuthor, crate::about::FIRMWARE_AUTHOR),
+            (Key::Repository, crate::about::REPOSITORY),
             (Key::Co2Sensor, info.co2),
             (Key::System, info.system.as_str()),
             (Key::Processor, "Rockchip RK3128"),

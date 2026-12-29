@@ -1,107 +1,90 @@
 <script setup lang="ts">
 import { Sun, SunDim } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 
-import { changed, copy } from '../api';
+import { copy } from '../api';
+import { groups, useGroupDraft } from '../groups';
 import { useStation } from '../station';
+import { minutes, timeString } from '../time';
 import SaveActions from './SaveActions.vue';
-import SaverSettings from './SaverSettings.vue';
+import SettingsLink from './SettingsLink.vue';
 
-const { words, busy, operation, saved, save, run, language } = useStation();
-const two = (n: number) => String(n).padStart(2, '0');
-const timeString = (n: number) => two(Math.floor(n / 60)) + ':' + two(n % 60);
-const minutes = (text: string) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
-function draft() {
-  const d = copy(saved.value.display);
-  // The stored profile omits defaults for compatibility with earlier firmware.
-  d.saver_options.grid ??= language.value.defaultGrid;
-  d.saver_options.date ??= false;
-  d.saver_options.full_clock_delay ??= language.value.defaultFullClock;
-  return { ...d, from: timeString(d.from), to: timeString(d.to) };
+const props = defineProps<{ group?: keyof typeof groups }>();
+const page = computed(() => props.group ?? 'display');
+const { words, busy, saved, save, language } = useStation();
+function draft(profile = saved.value.display) {
+  const d = copy(profile);
+  const { automatic, manual, percent, night, adapter_min, battery_min, units } = d;
+  return {
+    wrap: d.wrap,
+    effect: d.effect,
+    automatic,
+    manual,
+    percent,
+    night,
+    adapter_min,
+    battery_min,
+    units,
+    from: timeString(d.from),
+    to: timeString(d.to),
+  };
 }
 const display = ref(draft());
-function undo() {
-  display.value = draft();
-}
-watch(() => saved.value.display, undo);
+const { dirty, pending, undo } = useGroupDraft(page, display, draft, {
+  display: ['automatic', 'manual', 'percent'],
+  'display/sleep': ['night', 'adapter_min', 'battery_min', 'from', 'to'],
+  'display/navigation': ['wrap', 'effect'],
+  'display/units': ['units'],
+});
 const brightnessFill = computed(() => ({ '--fill': (100 * (display.value.manual - 20)) / 980 + '%' }));
 const percent = computed(() => Math.round(display.value.manual / 10) + ' %');
-const displayDirty = computed(() => changed(display.value, draft()));
 function submitDisplay() {
-  const d = display.value;
+  if (busy.value || !dirty(page.value)) return;
+  const d = pending.value;
   return save('display', {
     before: saved.value.display,
-    after: { ...d, from: minutes(d.from), to: minutes(d.to) },
+    after: { ...saved.value.display, ...d, from: minutes(d.from), to: minutes(d.to) },
   });
 }
-const previewSaver = () => run('preview', {});
 </script>
 <template>
-  <form id="display" @submit.prevent="submitDisplay">
-    <h2>{{ words.Screen }}</h2>
-    <fieldset :disabled="busy">
-      <label class="toggle">
-        <span>{{ words.AutoBrightness }}</span>
-        <input name="automatic" v-model="display.automatic" type="checkbox" role="switch" />
-      </label>
-      <label id="light" v-show="!display.automatic">
-        <span>{{ words.Brightness }}</span>
-        <output id="brightness">{{ percent }}</output>
-        <span class="brightness-slider">
-          <SunDim class="icon" aria-hidden="true" />
-          <input
-            name="manual"
-            v-model.number="display.manual"
-            type="range"
-            min="20"
-            max="1000"
-            :aria-label="words.Brightness"
-            :aria-valuetext="percent"
-            :style="brightnessFill"
-          />
-          <Sun class="icon" aria-hidden="true" />
-        </span>
-      </label>
-      <label class="toggle">
-        <span>{{ words.BatteryPercent }}</span>
-        <input name="percent" v-model="display.percent" type="checkbox" role="switch" />
-      </label>
-    </fieldset>
-    <div class="heading saver-heading">
-      <h3>{{ words.ScreenSaver }}</h3>
-      <button
-        class="subtle"
-        type="button"
-        :disabled="displayDirty || busy"
-        @click="previewSaver"
-        :aria-busy="operation === 'preview'"
-      >
-        {{ words.Preview }}
-      </button>
-    </div>
-    <fieldset class="saver-options" :disabled="busy">
-      <label class="choice">
-        <span>{{ words.StartAfter }}</span>
-        <select name="saver_min" v-model.number="display.saver_min">
-          <option v-for="delay in language.saverDelays" :key="delay" :value="delay">
-            {{ delay === 99999 ? words.Never : delay + ' ' + words.MinuteShort }}
-          </option>
-        </select>
-      </label>
-      <label class="choice style wide">
-        <span>{{ words.SaverStyle }}</span>
-        <select name="saver" v-model="display.saver">
-          <option v-if="saved.display.saver === null" :value="null">{{ words.AddOns }}</option>
-          <option :value="3">{{ words.Eyes }}</option>
-          <option :value="0">{{ words.AnalogClock }}</option>
-          <option :value="2">{{ words.FlipClockWithReadings }}</option>
-          <option :value="1">{{ words.FlipClock }}</option>
-        </select>
-      </label>
-      <SaverSettings v-model="display.saver_options" :kind="display.saver" :hidden="display.hidden_cards" />
-    </fieldset>
-    <h3>{{ words.AutoScreenOff }}</h3>
-    <fieldset :disabled="busy">
+  <form :key="page" class="page-enter" id="display" @submit.prevent="submitDisplay">
+    <h2>{{ page === 'display' ? words.WebDisplay : words[groups[page]] }}</h2>
+    <template v-if="page === 'display'">
+      <fieldset :disabled="busy">
+        <label class="toggle">
+          <span>{{ words.AutoBrightness }}</span>
+          <input name="automatic" v-model="display.automatic" type="checkbox" role="switch" />
+        </label>
+        <label id="light" v-show="!display.automatic">
+          <span>{{ words.Brightness }}</span>
+          <output id="brightness">{{ percent }}</output>
+          <span class="brightness-slider">
+            <SunDim class="icon" aria-hidden="true" />
+            <input
+              name="manual"
+              v-model.number="display.manual"
+              type="range"
+              min="20"
+              max="1000"
+              :aria-label="words.Brightness"
+              :aria-valuetext="percent"
+              :style="brightnessFill"
+            />
+            <Sun class="icon" aria-hidden="true" />
+          </span>
+        </label>
+        <label class="toggle">
+          <span>{{ words.BatteryPercent }}</span>
+          <input name="percent" v-model="display.percent" type="checkbox" role="switch" />
+        </label>
+      </fieldset>
+      <SettingsLink to="screen" />
+      <SettingsLink to="display/sleep" :dirty="dirty('display/sleep')" />
+      <SettingsLink to="display/navigation" :dirty="dirty('display/navigation')" />
+      <SettingsLink to="display/units" :dirty="dirty('display/units')" />
+    </template>
+    <fieldset v-else-if="page === 'display/sleep'" :disabled="busy">
       <label class="toggle">
         <span>{{ words.AtNight }}</span>
         <input v-model="display.night" type="checkbox" role="switch" />
@@ -133,8 +116,19 @@ const previewSaver = () => run('preview', {});
         </select>
       </label>
     </fieldset>
-    <h3>{{ words.Units }}</h3>
-    <fieldset :disabled="busy">
+    <fieldset v-else-if="page === 'display/navigation'" :disabled="busy">
+      <label class="toggle">
+        <span>{{ words.WrapAround }}</span>
+        <input type="checkbox" name="wrap" role="switch" v-model="display.wrap" />
+      </label>
+      <label class="choice">
+        <span>{{ words.TurnEffect }}</span>
+        <select name="effect" v-model.number="display.effect">
+          <option v-for="(label, i) in language.effects" :key="i" :value="i">{{ label }}</option>
+        </select>
+      </label>
+    </fieldset>
+    <fieldset v-else-if="page === 'display/units'" :disabled="busy">
       <label>
         <span>{{ words.AirStandard }}</span>
         <select v-model="display.units.china">
@@ -159,7 +153,7 @@ const previewSaver = () => run('preview', {});
         </select>
       </label>
     </fieldset>
-    <SaveActions :dirty="displayDirty" @undo="undo" />
+    <SaveActions :dirty="dirty(page)" @undo="undo()" />
   </form>
 </template>
 
@@ -217,36 +211,7 @@ input[type='range']::-moz-range-thumb {
 .times {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.saver-heading {
-  margin: 20px 0 12px;
-}
-.saver-heading h3 {
-  margin: 0;
-}
-.saver-heading button {
-  min-height: 40px;
-  padding-inline: 16px;
-}
-.saver-options :deep(.choice select) {
-  width: min(52%, 210px);
-}
-.saver-options .style select {
-  width: min(78%, 340px);
-}
-@media (max-width: 550px) {
-  .saver-options :deep(.wide) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .saver-options :deep(.wide select) {
-    width: 100%;
-    font-size: 0.92rem;
-    padding-left: 9px;
-  }
-}
-@media (max-width: 820px) {
-  #display > h2 {
-    display: none;
-  }
+fieldset + .settings-link {
+  margin-top: 24px;
 }
 </style>

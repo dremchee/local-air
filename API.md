@@ -154,7 +154,10 @@ The first three routes are available without a session. The rest require sign-in
 | GET | What is returned |
 | --- | --- |
 | `/api/settings` | Objects `display`, `regional`, `sensors`, `weather`, `time`, `mqtt`, `info`. If the profile cannot be read, `mqtt` may be `null`. Saved passwords, URLs, and weather provider API keys are not returned |
-| `/api/info` | Device information, diagnostics, and current operations. `panelVersion` is the air-display version, `versions` is a pair of identifiers [air-service, air-display] or `null`. Same structure as the `info` field in settings |
+| `/api/info` | Device information, diagnostics, and current operations. `local` supplies the display date and minute when available, `second` the seconds within that minute. `panelVersion` is the air-display version, `versions` is a pair of identifiers [air-service, air-display] or `null`. Same structure as the `info` field in settings |
+| `/api/forecast` | Current cached forecast or `null`. City, optional UV, hourly time, temperature and AQI, daily dates, lows, highs and optional AQI ranges. Times use the city clock, temperatures use the panel units. |
+| `/api/resources` | CPU history (60 one-second slots), per-core load, memory and /data capacities (free and total KiB). Missing values are null. |
+| `/api/resources/processes` | Same snapshot plus process names, CPU percent and resident MiB. Processes are null until sampled. Poll once per second while visible. Sampling expires after three seconds without a request. |
 | `/api/samples` | `locale`, the `samples` and `readings` arrays. Each sample in `samples` has `raw`, `age` in milliseconds, `polls`, `failures`. Any of these fields may be `null` |
 | `/api/status` | MQTT state and service capabilities. Example below |
 | `/api/events/status` | SSE with `/api/status` snapshots |
@@ -201,25 +204,17 @@ For each change, read `GET /api/settings`, copy the **entire object of the relev
 
 Custom time servers are changed separately. `POST /api/time` accepts `{"before":[...],"servers":[...]}`. `time.defaults` from `/api/settings` lists the public servers the station queries after DHCP while the custom list is empty. In `before`, pass the `time.servers` list from `/api/settings`, and in `servers`, up to three hostnames or IPv4 addresses without a port. Local network servers are allowed. An empty list restores servers from DHCP, then public ones. The response is `{"time":{"servers":[...]}}`. A stale `before` returns 409, an invalid address or duplicate returns 422.
 
-Example `POST /api/display` body that enables showing battery charge as a percentage. The initial values come from the web preview.
+**POST `/api/calibration`** accepts `{"sensor":"co2"}` or `{"sensor":"tvoc"}` and returns the updated `info` snapshot. It opens the corresponding page on the LCD. The owner starts and confirms the operation there. A busy panel or missing capability returns HTTP 409. In `info` and `/api/samples`, `calibration.co2` and `calibration.tvoc` are localized status strings or `null` when unsupported.
 
-```json
-{
-  "before": {
-    "automatic":true,"manual":20,"percent":false,"saver":1,"saver_min":5,
-    "adapter_min":99999,"battery_min":5,"night":true,"from":1380,"to":420,
-    "units":{"china":false,"fahrenheit":false,"tvoc":"Ppb"}
-  },
-  "after": {
-    "automatic":true,"manual":20,"percent":true,"saver":1,"saver_min":5,
-    "adapter_min":99999,"battery_min":5,"night":true,"from":1380,"to":420,
-    "units":{"china":false,"fahrenheit":false,"tvoc":"Ppb"}
-  }
-}
+Example using a fresh settings response to enable the battery percentage. Send the resulting JSON to `POST /api/display`.
+
+```js
+const before = settings.display;
+const body = JSON.stringify({ before, after: { ...before, percent: true } });
 ```
 
-- **Display.** `automatic` enables auto-brightness, `manual` ranges from 20 to 1000. `saver` is 0 for analog clock, 1 for flip clock, 2 for flip clock with readings, or 3 for Eyes. `saver_min` accepts 1, 5, 10, 15, 30, and `adapter_min` and `battery_min` accept 5, 15, 30. All three allow 99999 ("Never"). For night mode `night`, set `from` and `to` in minutes from midnight, 0–1439. In `units`, the `china` and `fahrenheit` fields are booleans, and `tvoc` accepts `MgM3`, `Ppb`, `Ppm`.
-- **Sensors.** `pm25` enables the channel. `offsets` holds five objects of the form `{"milli":-500,"percent":false}`. This is −0.5 in base units, in percentage points for humidity. Absolute limits in base units, in order, are 999, 2187, 9999, 100, 60, as `max_offset` in the [sensor registry](docs/SENSORS.md) gives them. With `percent:true`, the offset is relative, from −100000 to 100000 thousandths of a percent. Temperature allows only absolute offsets. [Offset rules](core/offsets/src/lib.rs).
+- **Display.** `wrap` enables circular swiping. `effect` indexes `effects` in the locale response. Preserve `hidden_cards` here and edit it through `/api/sensors`. Keep `saver_options` when changing unrelated fields. `automatic` enables auto-brightness, `manual` ranges from 20 to 1000. `saver` is 0 for analog clock, 1 for flip clock, 2 for flip clock with readings, or 3 for Eyes. `saver_min` accepts 1, 5, 10, 15, 30, and `adapter_min` and `battery_min` accept 5, 15, 30. All three allow 99999 ("Never"). For night mode `night`, set `from` and `to` in minutes from midnight, 0–1439. In `units`, the `china` and `fahrenheit` fields are booleans, and `tvoc` accepts `MgM3`, `Ppb`, `Ppm`.
+- **Sensors.** `pm25` enables the channel. `night` enables night measurements. `interval` indexes `pm25Intervals` in the locale response. With `own_night`, `from` and `to` are minutes since midnight (0–1439). Otherwise the display schedule applies. `abc` controls automatic CO₂ calibration when available. Leave it unchanged when null. At least one of the five `hidden_cards` entries must be false. `offsets` holds five objects of the form `{"milli":-500,"percent":false}`. This is −0.5 in base units, in percentage points for humidity. Absolute limits in base units, in order, are 999, 2187, 9999, 100, 60, as `max_offset` in the [sensor registry](docs/SENSORS.md) gives them. With `percent:true`, the offset is relative, from −100000 to 100000 thousandths of a percent. Temperature allows only absolute offsets. [Offset rules](core/offsets/src/lib.rs).
 - **Region.** Choose `locale` from `info.languages` and `zone` from `/api/locale`. Pass `location` (a city key or `null`), `h24`, `automatic`, and the existing `correction`. The `place` field with an ID and name pair can be kept for a previous location found on the LCD. When choosing a city from the built-in catalog, remove `place` from `after`.
 - **Manual time.** With `after.automatic:false`, you can set `"local":[2026,12,17,14,30]` alongside `before` and `after`. For a repeated hour, `"second":true` selects the later occurrence. Nonexistent local time is rejected. If the clock lost the date and `info.recover:true`, changes in `after` are saved first, then the time waits for confirmation. With `review:true`, finish the recovery on the LCD.
 

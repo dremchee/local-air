@@ -25,6 +25,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         for path in [
             "web",
+            "assets/savers",
+            "assets/weather",
             "../site/content/public/favicon.svg",
             "vite.config.ts",
             "tsconfig.json",

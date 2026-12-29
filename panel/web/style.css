@@ -1,12 +1,13 @@
 :root {
   color-scheme: dark;
   --bg: #131516;
-  --row: #292c2e;
-  --field: #1d2022;
-  --ink: #fff;
-  --soft: #b4babc;
-  --border: #454a4d;
-  --control-border: #747b7e;
+  --card: #212426;
+  --row: #2c3032;
+  --field: #262a2c;
+  --ink: #f7f8f8;
+  --soft: #aab3b5;
+  --border: #373d3f;
+  --control-border: transparent;
   --accent: #fff;
   --on-accent: var(--bg);
   --focus: var(--accent);
@@ -71,7 +72,7 @@ button {
   justify-content: center;
   gap: 10px;
   background: var(--row);
-  font-weight: 550;
+  font-weight: 500;
   transition:
     background-color 155ms ease,
     color 155ms ease,
@@ -240,13 +241,14 @@ input[readonly] {
   overflow-wrap: anywhere;
 }
 h2 {
-  font-size: 1.65rem;
-  letter-spacing: -0.024em;
+  font-size: 2.5rem;
+  line-height: 1.28;
+  letter-spacing: -0.04em;
   font-weight: 570;
 }
 .heading,
 h2 {
-  margin-bottom: 20px;
+  margin-bottom: 36px;
 }
 .heading {
   gap: 10px;
@@ -266,9 +268,7 @@ fieldset {
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   border: 0;
-  border-radius: 20px;
-  background: var(--row);
-  padding: 21px 24px;
+  padding: 0;
   min-inline-size: 0;
 }
 .toggle,
@@ -308,7 +308,8 @@ fieldset {
   transform: translateX(21px);
 }
 .choice select {
-  width: 160px;
+  width: min(54%, 234px);
+  flex: none;
   margin: 0;
 }
 .pair {
@@ -365,7 +366,7 @@ dialog p {
     padding-inline: 16px;
   }
   h2 {
-    font-size: 1.27rem;
+    font-size: 1.5rem;
   }
   h3 {
     font-size: 1.04rem;
@@ -375,7 +376,7 @@ dialog p {
     margin-bottom: 15px;
   }
   fieldset {
-    padding: 17px 16px;
+    padding: 0;
     gap: 16px;
   }
   .pair {
@@ -386,7 +387,7 @@ dialog p {
     gap: 16px;
   }
   .choice select {
-    width: 120px;
+    width: 54%;
     flex: none;
   }
   .choice,
@@ -443,12 +444,17 @@ fieldset > select:first-child {
 details {
   margin-top: 16px;
   border-radius: 17px;
-  background: var(--row);
+  background: var(--card);
   padding: 16px 21px;
+}
+summary,
+button {
+  -webkit-user-select: none;
+  user-select: none;
 }
 summary {
   cursor: pointer;
-  font-weight: 550;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -486,8 +492,18 @@ dialog h3 {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: settings-in 190ms var(--ease-out);
+  }
+  @keyframes settings-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
   @supports (interpolate-size: allow-keywords) {
     details::details-content {
+      display: flow-root;
       interpolate-size: allow-keywords;
       overflow: clip;
       block-size: 0;
@@ -501,5 +517,124 @@ dialog h3 {
       block-size: auto;
       opacity: 1;
     }
+  }
+}
+.inner .work > .back + * > h2:first-child,
+.inner .work > .back + * > .heading:first-child h2,
+.inner #update-title {
+  padding-left: 62px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+}
+.work fieldset + h3,
+.work fieldset + h2,
+.work fieldset + fieldset {
+  border-top: 1px solid var(--border);
+  padding-top: 25px;
+  margin-top: 30px;
+}
+.actions {
+  margin-top: 32px;
+}
+.choice select {
+  text-align-last: right;
+}
+.segmented {
+  background: var(--card);
+  border-radius: 13px;
+  padding: 4px;
+  display: flex;
+  gap: 2px;
+}
+.segmented button {
+  flex: 1;
+  padding: 0 14px;
+  min-height: 38px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--soft);
+  border-radius: 10px;
+  font-weight: 400;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--row);
+  color: var(--ink);
+}
+@media (max-width: 850px) {
+  h2 {
+    font-size: 1.5rem;
+  }
+  .inner .work > .back + * > h2:first-child,
+  .inner .work > .back + * > .heading:first-child h2,
+  .inner #update-title {
+    padding-left: 46px;
+    min-height: 36px;
+  }
+  .segmented button {
+    font-size: 13px;
+    padding-inline: 9px;
+    min-height: 34px;
+  }
+}
+
+/* Use the native keyboard, type-ahead and popover positioning. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .choice select {
+    justify-content: flex-end;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select:open,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--soft);
+  }
+  select::picker(select) {
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid #ffffff24;
+    border-radius: 16px;
+    box-shadow: 0 12px 36px #0006;
+    margin-block: 6px;
+    padding: 5px;
+    max-height: min(340px, 50dvh);
+    max-width: calc(100vw - 24px);
+    overscroll-behavior: contain;
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    min-height: 40px;
+    gap: 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  select option::checkmark {
+    order: 1;
+  }
+  select option:checked {
+    background: var(--row);
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: #ffffff1a;
+    outline: none;
   }
 }

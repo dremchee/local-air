@@ -8,6 +8,9 @@ pub use diagnostics::Diagnostic;
 
 pub(crate) const APP: &str = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
 
+pub(crate) const REPOSITORY: &str = "dremchee/local-air";
+pub(crate) const FIRMWARE_AUTHOR: &str = "github.com/dremchee";
+
 pub struct About {
     pub(crate) max_scroll: std::cell::Cell<f32>,
     pub(crate) system: String,
@@ -17,6 +20,8 @@ pub struct About {
     pub(crate) readings: crate::app::measurements::Readings,
     pub(crate) samples: [diagnostics::Sample; crate::KEYS.len()],
     pub(crate) resources: Resources,
+    pub(crate) web_resources_until: Option<std::time::Instant>,
+    pub(crate) web_processes_until: Option<std::time::Instant>,
     pub(crate) diagnostics_scroll: f32,
     pub(crate) journal: crate::services::diagnostics::Journal,
 }
@@ -32,6 +37,8 @@ impl Default for About {
             readings: Default::default(),
             samples: Default::default(),
             resources: Default::default(),
+            web_resources_until: None,
+            web_processes_until: None,
             diagnostics_scroll: 0.,
             journal: Default::default(),
         }
@@ -59,12 +66,14 @@ impl About {
         &'a self,
         locale: Locale,
         application: &'a str,
-    ) -> [(&'static str, &'a str); 8] {
+    ) -> [(&'static str, &'a str); 10] {
         [
             (Key::Model, "CGS1"),
             (Key::Device, "Qingping Air Monitor"),
             (Key::Manufacturer, "Qingping"),
             (Key::Application, application),
+            (Key::FirmwareAuthor, FIRMWARE_AUTHOR),
+            (Key::Repository, REPOSITORY),
             (Key::System, self.system.as_str()),
             (Key::Processor, "Rockchip RK3128"),
             (Key::Screen, self.resolution.as_str()),
@@ -89,6 +98,8 @@ mod tests {
                 "Qingping Air Monitor",
                 "Qingping",
                 APP,
+                "github.com/dremchee",
+                "dremchee/local-air",
                 "Linux",
                 "Rockchip RK3128",
                 "720 × 720",
@@ -99,7 +110,7 @@ mod tests {
             let rows = info.rows(locale, APP);
             for (i, (key, value)) in rows.into_iter().enumerate() {
                 assert_ne!(key, ru[i].0);
-                if i == 7 {
+                if key == locale.text(Key::Mode) {
                     assert_ne!(value, ru[i].1)
                 } else {
                     assert_eq!(value, ru[i].1)

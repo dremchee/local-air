@@ -433,6 +433,9 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(public("/style.css").contains("Content-Type: text/css; charset=utf-8"));
         for route in [
             "/overview",
+            "/history",
+            "/screen",
+            "/settings",
             "/display",
             "/sensors",
             "/location",
@@ -442,6 +445,15 @@ fn http_requires_origin_login_and_panel_approval() {
             "/account",
             "/wifi",
             "/wifi/?page=1",
+            "/sensors/home",
+            "/sensors/pm25",
+            "/sensors/offsets",
+            "/sensors/calibration",
+            "/display/sleep",
+            "/display/navigation",
+            "/display/units",
+            "/system/diagnostics",
+            "/system/diagnostics/processes",
         ] {
             assert_eq!(public(route), page, "{route}");
         }
@@ -462,10 +474,15 @@ fn http_requires_origin_login_and_panel_approval() {
         for route in [
             "/api/info",
             "/api/samples",
+            "/api/forecast",
+            "/api/resources",
+            "/api/resources/processes",
             "/api/events/status",
             "/api/events/samples",
             "/api/maintenance",
             "/api/backup",
+            "/api/history/24h/all",
+            "/api/history/30d/all",
             "/api/history/24h/co2",
             "/api/history/30d/temperature",
         ] {
@@ -731,8 +748,10 @@ fn web_copy_uses_the_panel_catalogue() {
                 .flat_map(|line| line.split('\'').skip(1).step_by(2))
             {
                 if literal.starts_with(char::is_uppercase)
-                    && literal.chars().all(char::is_alphabetic)
-                    && !matches!(literal, "POST" | "Qingping" | "Open" | "MQTT")
+                    && literal
+                        .chars()
+                        .all(|c| c.is_alphabetic() || c.is_ascii_digit())
+                    && !matches!(literal, "POST" | "Qingping" | "Open" | "MQTT" | "Wpa2")
                 {
                     keys.insert(literal.to_owned());
                 }
@@ -1290,4 +1309,36 @@ fn the_reference_names_every_route() {
     let served = concat!(include_str!("http.rs"), include_str!("http/maintenance.rs"));
     assert!(routes(served).len() > 25);
     assert_eq!(routes(&reference), routes(served));
+}
+
+#[test]
+fn web_forecast_only_returns_the_current_lcd_report() {
+    let mut nav = App::co2();
+    let feed = crate::app::forecast::tests::live();
+    nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
+    nav.sync_display_time(feed["issued_s"].as_i64());
+    nav.outdoor_update(Some(Ok(&feed)));
+    let report = weather::forecast(&nav);
+    assert_eq!(report["hourly"].as_array().unwrap().len(), 24);
+    assert_eq!(report["daily"].as_array().unwrap().len(), 15);
+    assert_eq!(report["hourly"][0]["sky"], "clear_day");
+    assert_eq!(report["hourly"][0]["aqi"], 43);
+    assert_eq!(report["city"], panel::info(&nav)["outside"]["city"]);
+    nav.outdoor_update(Some(Err(())));
+    assert!(weather::forecast(&nav).is_null());
+}
+
+#[test]
+fn web_sampling_is_read_only_and_processes_require_explicit_demand() {
+    let mut nav = App::co2();
+    let page = nav.navigation.page;
+    let summary = panel::resources(&mut nav, false);
+    assert_eq!(summary["history"][59], 24);
+    assert!(summary["processes"].is_null());
+    assert!(nav.about.web_processes_until.is_none());
+    let tasks = panel::resources(&mut nav, true);
+    assert_eq!(tasks["processes"][0]["name"], "air-display");
+    assert!(panel::resources(&mut nav, false)["processes"].is_null());
+    assert!(nav.about.web_processes_until.is_some());
+    assert_eq!(nav.navigation.page, page);
 }

@@ -39,8 +39,28 @@ fn asset(route: &str) -> Option<(&'static str, &'static [u8])> {
         "/style.css" => Some(("text/css", web_file!("style.css"))),
         "/app.js" => Some(("text/javascript", web_file!("app.js"))),
         _ => match path.strip_suffix('/').unwrap_or(path) {
-            "" | "/overview" | "/mqtt" | "/display" | "/sensors" | "/regional" | "/location"
-            | "/wifi" | "/system" | "/account" => Some(("text/html", web_file!("index.html"))),
+            ""
+            | "/overview"
+            | "/history"
+            | "/screen"
+            | "/settings"
+            | "/mqtt"
+            | "/display"
+            | "/sensors"
+            | "/regional"
+            | "/location"
+            | "/wifi"
+            | "/system"
+            | "/account"
+            | "/sensors/home"
+            | "/sensors/pm25"
+            | "/sensors/offsets"
+            | "/sensors/calibration"
+            | "/display/sleep"
+            | "/display/navigation"
+            | "/display/units"
+            | "/system/diagnostics"
+            | "/system/diagnostics/processes" => Some(("text/html", web_file!("index.html"))),
             _ => None,
         },
     }
@@ -497,7 +517,15 @@ impl Site {
                     "error":h["mqtt_profile_error"],"pending":h["mqtt_profile_pending"],"source":h["mqtt_source"]}),
                 )
             }
-            (false, "/api/settings" | "/api/info" | "/api/samples")
+            (
+                false,
+                "/api/settings"
+                | "/api/info"
+                | "/api/samples"
+                | "/api/forecast"
+                | "/api/resources"
+                | "/api/resources/processes",
+            )
             | (
                 true,
                 "/api/weather"
@@ -507,6 +535,7 @@ impl Site {
                 | "/api/regional"
                 | "/api/time"
                 | "/api/sensors"
+                | "/api/calibration"
                 | "/api/wifi"
                 | "/api/verify"
                 | "/api/reset"

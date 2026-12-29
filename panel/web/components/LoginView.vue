@@ -3,6 +3,7 @@ import { request } from '../api';
 import { useStation } from '../station';
 import PasswordField from './PasswordField.vue';
 
+defineProps<{ icon: string }>();
 const { words, stopped, busy, operation, perform, initial, preview, note, noteClass, load } = useStation();
 
 function login(event: Event) {
@@ -30,7 +31,10 @@ function login(event: Event) {
 </script>
 <template>
   <section id="welcome">
-    <h1>Local Air</h1>
+    <h1>
+      <img alt="" :src="icon" width="46" height="46" />
+      Local Air
+    </h1>
     <p>{{ words.Settings }}</p>
     <p v-show="stopped" role="status">{{ words.WebStopped }}</p>
     <form id="login" v-show="!stopped" @submit.prevent="login">
@@ -65,6 +69,10 @@ function login(event: Event) {
   padding-top: max(36px, calc(46svh - 208px));
 }
 h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   font-size: 2rem;
   font-weight: 600;
   letter-spacing: -0.03em;

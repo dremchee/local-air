@@ -51,7 +51,8 @@ function createStation(initialLanguage: Language) {
   const operation = shallowRef('');
   const busy = computed(() => !!operation.value);
   const route = useRoute();
-  const tab = computed(() => String(route.name));
+  const page = computed(() => String(route.name));
+  const tab = computed(() => page.value.split('/')[0]);
   const toast = createToast();
   const fieldError = shallowRef('');
   const confirmation = shallowRef<Confirmation>();
@@ -66,7 +67,7 @@ function createStation(initialLanguage: Language) {
   const health = shallowRef<Health | null>(null);
   const readings = shallowRef<Reading[]>([]);
   const feed = shallowRef('');
-  const diagnostics = shallowRef(false);
+  const diagnostics = computed(() => page.value === 'system/diagnostics');
   const live = reactive({
     tab,
     signedIn: computed(() => !!session.value),
@@ -90,10 +91,6 @@ function createStation(initialLanguage: Language) {
   function retryFeed() {
     updates.start(live, true);
   }
-  function toggleDiagnostics(event: Event) {
-    diagnostics.value = (event.target as HTMLDetailsElement).open;
-    if (tab.value === 'system') retryFeed();
-  }
   async function syncLocale(locale: string) {
     if (!locale || locale === language.value.locale) return;
     const current = session.value;
@@ -102,7 +99,7 @@ function createStation(initialLanguage: Language) {
     language.value = next;
     current.regional.locale = next.locale;
   }
-  watch(tab, () => activate(false));
+  watch([tab, diagnostics], () => activate(false));
   function activate(fresh: boolean) {
     confirmation.value = undefined;
     clearValidation();
@@ -114,7 +111,6 @@ function createStation(initialLanguage: Language) {
     updates.stop();
     confirmation.value = undefined;
     session.value = undefined;
-    diagnostics.value = false;
     health.value = null;
     readings.value = [];
     feed.value = '';
@@ -143,7 +139,6 @@ function createStation(initialLanguage: Language) {
     toast.clear();
     session.value = data;
     revision.value++;
-    diagnostics.value = false;
     activate(true);
     await syncLocale(data.info.locale).catch((e) => failure(e));
   }
@@ -164,11 +159,12 @@ function createStation(initialLanguage: Language) {
       signOut('WebSignedOut');
     });
   }
-  function run(name: 'preview' | 'verify' | 'report' | 'wifi', payload: unknown) {
+  function run(name: 'calibration' | 'preview' | 'verify' | 'report' | 'wifi', payload: unknown) {
     return perform(name, async () => {
       const result = await request(name, payload);
       if (!session.value) return;
       session.value.info = result;
+      if (name === 'calibration') toast.info('WebDeviceConfirm');
       updates.schedule(live);
     });
   }
@@ -199,7 +195,10 @@ function createStation(initialLanguage: Language) {
       if ('mqtt' in result) current.mqtt = result.mqtt;
       if ('display' in result) current.display = result.display;
       if ('regional' in result) current.regional = result.regional;
-      if ('sensors' in result) current.sensors = result.sensors;
+      if ('sensors' in result) {
+        current.sensors = result.sensors;
+        current.display.hidden_cards = result.sensors.hidden_cards;
+      }
       clearValidation();
       if ('synced' in result && !result.synced) toast.warning('MqttSyncPending', reloadAction());
       else if ('review' in result && result.review) toast.info('WebDeviceConfirm');
@@ -263,7 +262,7 @@ function createStation(initialLanguage: Language) {
     readings,
     feed,
     retryFeed,
-    toggleDiagnostics,
+    page,
     signOut,
     logout,
     failure,

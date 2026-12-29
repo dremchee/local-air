@@ -1,4 +1,4 @@
-import { request } from './api';
+import { request, received } from './api';
 import type { ToastAction } from './toast';
 import type { Responses, Info, Reading, Health } from './types';
 interface LiveView {
@@ -24,7 +24,7 @@ function subscribe<K extends 'samples' | 'status'>(
   let source: EventSource | null = null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
-  let received = false;
+  let hasSample = false;
   function close() {
     clearTimeout(timeout);
     source?.close();
@@ -32,7 +32,7 @@ function subscribe<K extends 'samples' | 'status'>(
   }
   async function fallback() {
     if (stopped) return;
-    if (source && received) failure();
+    if (source && hasSample) failure();
     close();
     try {
       const value = await request(path);
@@ -52,14 +52,18 @@ function subscribe<K extends 'samples' | 'status'>(
       if (!source) return;
       heartbeat();
       try {
+        received();
         receive(JSON.parse(event.data));
-        received = true;
+        hasSample = true;
       } catch {
         fallback();
       }
     };
     source.addEventListener('ping', () => {
-      if (source) heartbeat();
+      if (source) {
+        received();
+        heartbeat();
+      }
     });
     source.onerror = () => {
       if (source) fallback();
@@ -90,8 +94,8 @@ export function createUpdates() {
       (tab === 'wifi' && info.wifiBusy) ||
       (tab === 'system' && info.checking) ||
       (tab === 'mqtt' && (info.sending || info.report));
-    // The clock is displayed to the minute. All other idle forms need no timer.
-    const delay = pending ? 1000 : tab === 'regional' ? 60000 : 0;
+    // The gallery interpolates seconds locally between device clock updates.
+    const delay = pending ? 1000 : ['regional', 'screen', 'overview'].includes(tab) ? 60000 : 0;
     if (delay) timer = setTimeout(() => readInfo(app), delay);
   }
   async function readInfo(app: LiveView) {
@@ -117,7 +121,7 @@ export function createUpdates() {
   function start(app: LiveView, fresh = false) {
     stop();
     if (!app.signedIn || document.hidden) return;
-    const overview = app.tab === 'overview';
+    const overview = ['overview', 'history', 'screen', 'sensors'].includes(app.tab);
     const samples = overview || (app.tab === 'system' && app.diagnostics);
     const path = app.tab === 'mqtt' ? 'status' : samples ? 'samples' : null;
     app.readings = [];
@@ -129,6 +133,7 @@ export function createUpdates() {
           if ('connected' in value) app.health = value;
           else if (overview) {
             if (!Array.isArray(value.readings) || value.readings.length !== 5) throw new TypeError();
+            app.info.calibration = value.calibration;
             app.readings = value.readings;
             app.feed = 'online';
           } else app.info.samples = value.samples;
@@ -144,7 +149,7 @@ export function createUpdates() {
         },
       );
     }
-    if (!fresh && ['wifi', 'system', 'regional', 'sensors'].includes(app.tab)) {
+    if (!fresh && ['overview', 'screen', 'wifi', 'system', 'regional', 'sensors'].includes(app.tab)) {
       readInfo(app);
     } else schedule(app);
   }

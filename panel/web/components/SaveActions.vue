@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useStation } from '../station';
 
-defineProps<{ dirty: boolean }>();
+defineProps<{ dirty: boolean; label?: string }>();
 const emit = defineEmits<{ undo: [] }>();
 const { words, busy, operation } = useStation();
 </script>
@@ -11,7 +11,7 @@ const { words, busy, operation } = useStation();
       {{ words.Cancel }}
     </button>
     <button type="submit" class="primary" :disabled="!dirty || busy" :aria-busy="operation === 'save'">
-      {{ words.MqttApply }}
+      {{ label ?? words.MqttApply }}
     </button>
   </div>
 </template>
