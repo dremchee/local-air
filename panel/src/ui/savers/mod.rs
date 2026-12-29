@@ -519,14 +519,9 @@ impl Egui {
                 let (i, suffix) = if temp_hidden { (3, "%") } else { (4, "°") };
                 let color = self.light_color(i);
                 gauge(p, climate, 71., color, color);
-                sensor_label(app.screen.prefs.locale, p, climate - vec2(0., 17.), i);
-                text(
-                    p,
-                    climate + vec2(0., 16.),
-                    &format!("{}{suffix}", self.saver_reading(app, i)),
-                    30.,
-                    WHITE,
-                );
+                let value = format!("{}{suffix}", self.saver_reading(app, i));
+                let font = crate::ui::widgets::fit_font(p, &value, 38., 120.);
+                p.text(climate, Align2::CENTER_CENTER, value, font, WHITE);
             }
         }
         if !app.screen.clock_unavailable {

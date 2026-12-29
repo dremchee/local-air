@@ -328,6 +328,11 @@ impl Egui {
         let prefs = &app.screen.prefs;
         let options = &prefs.saver_options;
         let local = self.display_time(app);
+        let dots = if local.is_some_and(|t| t.second() % 2 == 1) {
+            0.22
+        } else {
+            1.
+        };
         let clock_alpha = match options.clock {
             _ if local.is_none() => 0.,
             Clock::Never => 0.,
@@ -376,7 +381,7 @@ impl Egui {
                 u32::from(now.hour()) * 3600 + u32::from(now.minute()) * 60,
                 prefs.clock.h24,
             );
-            grid.clock(time, eyes, digits, options.date || !prefs.clock.h24);
+            grid.clock(time, eyes, digits, options.date || !prefs.clock.h24, dots);
         }
         grid.paint(p, face.last, level, header * eyes);
         let painter = |opacity| {
@@ -399,7 +404,19 @@ impl Egui {
                     .clock
                     .localized_time(prefs.locale, now.hour(), now.minute());
                 let font = widgets::fit_font(&p, &clock, 64., 256.);
-                p.text(pos2(360., y), Align2::CENTER_CENTER, clock, font, WHITE);
+                let mut job = egui::text::LayoutJob::default();
+                let (hour, minute) = clock
+                    .split_once(':')
+                    .expect("localized_time includes a colon");
+                for (part, color) in [
+                    (hour, WHITE),
+                    (":", WHITE.linear_multiply(dots)),
+                    (minute, WHITE),
+                ] {
+                    job.append(part, 0., egui::TextFormat::simple(font.clone(), color));
+                }
+                let galley = p.layout_job(job);
+                p.galley(pos2(360., y) - galley.size() * 0.5, galley, WHITE);
                 if options.date {
                     text(
                         &p,

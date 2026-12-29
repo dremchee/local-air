@@ -2,7 +2,7 @@
 use super::*;
 use egui::{ColorImage, Mesh, TextureOptions, Vec2};
 
-use screen::options::GridSize;
+use screen::options::{GridSize, DIGITS};
 
 const UNLIT: f32 = 15.;
 const HEADER_END: f32 = 230.;
@@ -10,21 +10,6 @@ const DECAY_SECONDS: f32 = 0.075;
 const TRAIL_STRENGTH: f32 = 0.22;
 const COLON_WIDTH: usize = 2;
 const GAP: usize = 2;
-
-// Nine columns by sixteen rows, most significant bit on the left.
-#[rustfmt::skip]
-const DIGITS: [[u16; 16]; 10] = [
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 0
-    [0x018, 0x038, 0x078, 0x0f8, 0x0d8, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018], // 1
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x003, 0x003, 0x007, 0x00e, 0x01c, 0x038, 0x070, 0x0e0, 0x1c0, 0x180, 0x1ff, 0x1ff], // 2
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x003, 0x007, 0x00e, 0x03c, 0x03e, 0x007, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 3
-    [0x00c, 0x01c, 0x01c, 0x03c, 0x06c, 0x06c, 0x0cc, 0x0cc, 0x18c, 0x18c, 0x1ff, 0x1ff, 0x00c, 0x00c, 0x00c, 0x00c], // 4
-    [0x1ff, 0x1ff, 0x180, 0x180, 0x180, 0x1bc, 0x1fe, 0x1c7, 0x003, 0x003, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 5
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x180, 0x180, 0x1bc, 0x1fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 6
-    [0x1ff, 0x1ff, 0x003, 0x007, 0x006, 0x00e, 0x00c, 0x01c, 0x018, 0x038, 0x030, 0x070, 0x060, 0x060, 0x060, 0x060], // 7
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x0c6, 0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x1c7, 0x0fe, 0x07c], // 8
-    [0x07c, 0x0fe, 0x1c7, 0x183, 0x183, 0x183, 0x183, 0x1c7, 0x0ff, 0x07b, 0x003, 0x003, 0x183, 0x1c7, 0x0fe, 0x07c], // 9
-];
 
 #[derive(Default, Clone, Copy)]
 struct Cell {
@@ -87,7 +72,14 @@ impl Grid {
         }
     }
 
-    pub(super) fn clock(&mut self, time: [u16; 2], eyes: f32, digits: f32, caption: bool) {
+    pub(super) fn clock(
+        &mut self,
+        time: [u16; 2],
+        eyes: f32,
+        digits: f32,
+        caption: bool,
+        dots: f32,
+    ) {
         if eyes > 0. {
             for cell in &mut self.cells {
                 cell.light *= eyes;
@@ -121,7 +113,7 @@ impl Grid {
         }
         for row in [4, 5, 10, 11] {
             for col in colon..colon + COLON_WIDTH {
-                self.cells[(top + row) * n + col].light = digits;
+                self.cells[(top + row) * n + col].light = digits * dots;
             }
         }
     }
@@ -209,6 +201,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_two_dots_dim_between_seconds() {
+        let mut grid = Grid::default();
+        for size in GridSize::ALL {
+            grid.clear(size);
+            grid.clock([14, 6], 0., 1., false, 1.);
+            let bright: Vec<_> = grid.cells.iter().map(|c| c.light).collect();
+            grid.clear(size);
+            grid.clock([14, 6], 0., 1., false, 0.22);
+            let changed: Vec<_> = grid
+                .cells
+                .iter()
+                .zip(bright)
+                .filter_map(|(c, old)| (c.light != old).then_some((old, c.light)))
+                .collect();
+            assert_eq!(changed, vec![(1., 0.22); 8]);
+        }
+    }
+
+    #[test]
     fn clock_centers_the_whole_time_with_two_clear_columns_between_glyphs() {
         let mut grid = Grid::default();
         for size in GridSize::ALL {
@@ -218,7 +229,7 @@ mod tests {
                 for minute in 0..1440 {
                     let time = [minute / 60, minute % 60];
                     grid.clear(size);
-                    grid.clock(time, 0., 1., caption);
+                    grid.clock(time, 0., 1., caption, 1.);
                     let mut lit = vec![false; n];
                     for (i, cell) in grid.cells.iter().enumerate() {
                         lit[i % n] |= cell.light > 0.;
