@@ -17,10 +17,11 @@ import { metrics } from '../metrics';
 import { usePreviewClock } from '../previewClock';
 import { useStation } from '../station';
 import ClockFace from './ClockFace.vue';
+import DataLoader from './DataLoader.vue';
 import ModalDialog from './ModalDialog.vue';
 import SaveActions from './SaveActions.vue';
 import SaverSettings from './SaverSettings.vue';
-const { saved, language, words, busy, operation, save, run, readings, metric } = useStation();
+const { saved, language, words, busy, operation, save, run, readings, feed, metric } = useStation();
 const router = useRouter();
 const faces = [3, 0, 1, 2];
 const names = ['AnalogClock', 'FlipClock', 'FlipClockWithReadings', 'Eyes'];
@@ -176,7 +177,8 @@ function submit() {
         <SaveActions v-else-if="dirty" :dirty="dirty" @undo="undo" />
       </div>
     </fieldset>
-    <div class="strip" v-if="detail === 3 && readings.length">
+    <DataLoader v-if="!feed" />
+    <div class="strip" v-else-if="detail === 3 && readings.length">
       <div v-for="i in [2, 0, 1, 4, 3]" :key="i">
         <span>
           <component :is="metrics[i].icon" :size="18" :color="metrics[i].color" />

@@ -5,12 +5,17 @@ import { computed, onUnmounted, shallowRef, watch } from 'vue';
 import { request } from '../api';
 import { useStation } from '../station';
 import type { Maintenance, Resources } from '../types';
+import DataLoader from './DataLoader.vue';
 
-const props = defineProps<{ processes: boolean; fallback?: Maintenance['diagnostics'] }>();
+const props = defineProps<{
+  processes: boolean;
+  loadingSummary: boolean;
+  fallback?: Maintenance['diagnostics'];
+}>();
 const { tab, words, language, failure, busy } = useStation();
 const data = shallowRef<Resources>();
 const failed = shallowRef(false);
-const waiting = shallowRef(true);
+
 const visible = shallowRef(!document.hidden);
 const visibility = () => {
   visible.value = !document.hidden;
@@ -27,17 +32,12 @@ watch(
       stopped = true;
       clearTimeout(timer);
     });
-    if (!active) {
-      data.value = undefined;
-      waiting.value = true;
-      return;
-    }
+    if (!active) return;
     async function poll() {
       if (!busy.value) {
         try {
           const result = await request(tasks ? 'resources/processes' : 'resources');
           if (stopped) return;
-          waiting.value = !data.value && result.history.every((v) => v == null);
           data.value = result;
           failed.value = false;
         } catch (e) {
@@ -89,14 +89,14 @@ const rows = computed(() =>
         <span>{{ number.format(fallback.freeKiB / 1024) }} MiB</span>
       </div>
     </template>
-    <p v-else-if="!data" role="status">{{ words.WebLoading }}</p>
+    <DataLoader v-else-if="!data || loadingSummary" />
     <template v-else>
       <div class="line">
         <b>{{ words.CpuLoad }}</b>
         <strong>{{ percent(data.history.at(-1) ?? null) }}</strong>
       </div>
       <template v-if="!processes">
-        <div v-if="waiting" class="waiting" role="status">{{ words.WebLoading }}</div>
+        <DataLoader v-if="data.history.every((v) => v == null)" />
         <div v-else class="bars" aria-hidden="true">
           <i
             v-for="(v, i) in data.history"
@@ -135,7 +135,7 @@ const rows = computed(() =>
       </template>
     </template>
     <template v-if="processes && data && !failed">
-      <p v-if="!rows" role="status">{{ words.WebLoading }}</p>
+      <DataLoader v-if="!rows" />
       <p v-else-if="!rows.length">{{ words.NoData }}</p>
       <div class="scroll" v-else>
         <table>
@@ -187,13 +187,6 @@ strong {
   font-size: 26px;
   font-weight: 500;
   color: var(--green);
-}
-.waiting {
-  display: grid;
-  place-items: center;
-  height: 92px;
-  color: var(--soft);
-  font-size: 14px;
 }
 .bars {
   height: 92px;

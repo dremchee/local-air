@@ -452,6 +452,8 @@ fn http_requires_origin_login_and_panel_approval() {
             "/display/sleep",
             "/display/navigation",
             "/display/units",
+            "/system/update",
+            "/system/about",
             "/system/diagnostics",
             "/system/diagnostics/processes",
         ] {

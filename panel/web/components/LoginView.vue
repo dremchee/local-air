@@ -12,7 +12,7 @@ function login(event: Event) {
     'login',
     async () => {
       noteClass.value = '';
-      note.value = initial.value && !preview ? 'WebApproveHint' : 'MqttChecking';
+      note.value = initial.value && !preview ? 'WebApproveHint' : '';
       await request('login', data);
       await load();
     },

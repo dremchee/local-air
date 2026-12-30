@@ -6,6 +6,7 @@ import { request } from '../api';
 import { useStation } from '../station';
 import type { Forecast } from '../types';
 import { weatherIcon } from '../weather';
+import DataLoader from './DataLoader.vue';
 import ModalDialog from './ModalDialog.vue';
 
 const emit = defineEmits<{ close: [] }>();
@@ -96,8 +97,11 @@ const hasAqi = computed(() => days.value.some((day) => day.aqiMin != null));
         </div>
       </div>
     </template>
-    <p v-else role="status">{{ data === null ? words.ForecastError : words.ForecastLoading }}</p>
-    <button v-if="data === null" type="button" @click="load">{{ words.Retry }}</button>
+    <DataLoader v-else-if="data === undefined" :label="words.ForecastLoading" />
+    <template v-else>
+      <p role="status">{{ data === null ? words.ForecastError : words.NoData }}</p>
+      <button type="button" @click="load">{{ words.Retry }}</button>
+    </template>
     <RouterLink to="/location" @click="emit('close')">
       <MapPin :size="16" />
       {{ words.Location }}

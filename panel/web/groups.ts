@@ -10,6 +10,8 @@ export const groups = {
   'display/sleep': 'AutoScreenOff',
   'display/navigation': 'Navigation',
   'display/units': 'Units',
+  'system/update': 'SystemUpdate',
+  'system/about': 'About',
   'system/diagnostics': 'Diagnostics',
   'system/diagnostics/processes': 'Processes',
 };

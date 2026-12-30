@@ -4,11 +4,13 @@ import { computed, ref, watch, onDeactivated } from 'vue';
 import { changed } from '../api';
 import { useStation } from '../station';
 import type { Mqtt } from '../types';
+import DataLoader from './DataLoader.vue';
 import ModalDialog from './ModalDialog.vue';
 import PasswordField from './PasswordField.vue';
 import SaveActions from './SaveActions.vue';
 
-const { info, busy, words, operation, saved, health, save, run, fieldError, clearValidation } = useStation();
+const { info, busy, words, operation, saved, health, feed, save, run, fieldError, clearValidation } =
+  useStation();
 const confirming = ref(false);
 function validate(b: Mqtt & { password: string | null }) {
   const octets = b.host.split('.').map(Number);
@@ -89,7 +91,7 @@ const status = computed(() => {
   if (h.source === 'cli') return { label: words.value.MqttManaged };
   if (h.error) return { label: words.value.MqttApplyError, state: 'offline' };
   if (h.pending || (!h.demo && h.revision !== saved.value.mqtt?.revision))
-    return { label: words.value.MqttApplying };
+    return { label: words.value.MqttApplying, state: 'applying' };
   if (!saved.value.mqtt?.enabled) return { label: words.value.Disabled };
   return h.connected
     ? { label: words.value.MqttConnected, state: 'online' }
@@ -138,7 +140,11 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
   <form @input="clearValidation" id="mqtt" v-if="saved.mqtt" @submit.prevent="submitMqtt">
     <div class="heading">
       <h2>{{ words.LocalMqtt }}</h2>
-      <span id="status" :data-state="status.state" role="status">{{ status.label }}</span>
+      <DataLoader v-if="!feed" compact />
+      <span v-else id="status" :data-state="status.state" role="status">
+        <DataLoader v-if="status.state === 'applying'" compact />
+        {{ status.label }}
+      </span>
     </div>
     <button
       type="button"
@@ -277,7 +283,7 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
   color: var(--soft);
   font-size: 0.94rem;
 }
-#status::before {
+#status:not([data-state='applying'])::before {
   content: '';
   height: 9px;
   width: 9px;

@@ -7,6 +7,7 @@ import type { Card } from '../readings';
 import { useStation } from '../station';
 import type { Period, Slot, Series as HistorySeries } from '../types';
 import ChartStats from './ChartStats.vue';
+import DataLoader from './DataLoader.vue';
 import ModalDialog from './ModalDialog.vue';
 
 const { chartSensor, animateOpen, liveCard, initialPeriod, initialSlot, cached, expires } = defineProps<{
@@ -182,8 +183,8 @@ async function loadChart(next: Period, refresh = false, attempt = 0) {
       </button>
     </div>
     <div class="chart-body" :data-period="period">
-      <div class="state" v-show="chartState !== 'ready'" role="status">
-        <span v-show="chartState === 'loading'">{{ words.HistoryLoading }}</span>
+      <DataLoader v-if="chartState === 'loading'" class="state" :label="words.HistoryLoading" />
+      <div class="state" v-else-if="chartState !== 'ready'" role="status">
         <span v-show="chartState === 'empty'">{{ words.NoMeasurements }}</span>
         <span v-show="chartState === 'error'">{{ words.HistoryUnavailable }}</span>
         <button type="button" v-show="chartState === 'error'" class="subtle" @click="loadChart(period)">

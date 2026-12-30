@@ -59,6 +59,8 @@ fn asset(route: &str) -> Option<(&'static str, &'static [u8])> {
             | "/display/sleep"
             | "/display/navigation"
             | "/display/units"
+            | "/system/update"
+            | "/system/about"
             | "/system/diagnostics"
             | "/system/diagnostics/processes" => Some(("text/html", web_file!("index.html"))),
             _ => None,

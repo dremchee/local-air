@@ -49,7 +49,7 @@ const stamp = computed(() =>
 );
 </script>
 <template>
-  <div v-if="restoring" id="startup" role="status">{{ words.MqttChecking }}</div>
+  <div v-if="restoring" id="startup" class="loader" role="status">{{ words.MqttChecking }}</div>
   <main v-else>
     <template v-if="!session">
       <p v-if="preview" class="demo">{{ words.WebPreview }}</p>
@@ -79,7 +79,7 @@ const stamp = computed(() =>
             class="version"
             :title="words.SystemUpdate"
             :disabled="busy"
-            @click="router.push('/system')"
+            @click="router.push('/system/update')"
           >
             v{{ session.info.panelVersion }}
           </button>

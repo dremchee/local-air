@@ -124,8 +124,10 @@ export function createUpdates() {
     const overview = ['overview', 'history', 'screen', 'sensors'].includes(app.tab);
     const samples = overview || (app.tab === 'system' && app.diagnostics);
     const path = app.tab === 'mqtt' ? 'status' : samples ? 'samples' : null;
-    app.readings = [];
-    app.feed = '';
+    // Retain a populated view while reconnecting or moving between live pages.
+    if (!overview) app.readings = [];
+    if (path !== 'status') app.health = null;
+    app.feed = app.readings.length || app.health ? 'online' : '';
     if (path) {
       unsubscribe = subscribe(
         path,
@@ -135,16 +137,15 @@ export function createUpdates() {
             if (!Array.isArray(value.readings) || value.readings.length !== 5) throw new TypeError();
             app.info.calibration = value.calibration;
             app.readings = value.readings;
-            app.feed = 'online';
           } else app.info.samples = value.samples;
+          app.feed = 'online';
           app.syncLocale(value.locale).catch((e) => app.failure(e));
         },
         (e) => {
+          app.feed = 'offline';
           if (path === 'status') app.health = null;
-          else if (overview) {
-            app.feed = 'offline';
-            app.readings = [];
-          } else app.info.samples = [];
+          else if (overview) app.readings = [];
+          else app.info.samples = [];
           if (e === 401) app.failure(e);
         },
       );

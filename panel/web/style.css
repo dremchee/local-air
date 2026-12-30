@@ -88,16 +88,33 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+.loader {
+  display: grid;
+  place-items: center;
+  min-height: 92px;
+  animation: loader-show 120ms var(--loader-delay) both;
+}
+.loader.compact {
+  display: inline-grid;
+  min-height: 24px;
+  min-width: 24px;
+  vertical-align: middle;
+}
+.loader-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 #startup {
   position: fixed;
   inset: 0;
-  display: grid;
   place-content: center;
-  justify-items: center;
   gap: 14px;
   font-size: 0.94rem;
   color: var(--soft);
-  animation: loader-show 120ms var(--loader-delay) both;
 }
 /* Retain the accessible label and button dimensions while waiting. */
 button[aria-busy='true'] {
@@ -105,7 +122,7 @@ button[aria-busy='true'] {
   cursor: progress;
   animation: loader-label 0s var(--loader-delay) forwards;
 }
-#startup::before,
+.loader::before,
 button[aria-busy='true']::after {
   content: '';
   width: 17px;
@@ -116,7 +133,7 @@ button[aria-busy='true']::after {
   border-right-color: var(--loader);
   animation: loader-spin 0.8s linear infinite;
 }
-#startup::before {
+.loader:where(:not(.compact))::before {
   width: 30px;
   height: 30px;
   border-width: 3px;
@@ -413,10 +430,10 @@ dialog p {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #startup {
+  .loader {
     animation-duration: 0s;
   }
-  #startup::before,
+  .loader::before,
   button[aria-busy='true']::after {
     width: 5px;
     height: 5px;

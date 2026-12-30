@@ -5,6 +5,7 @@ import { computed, shallowRef, useTemplateRef } from 'vue';
 import { chooseUpload, request, uploadFirmware } from '../api';
 import { useStation } from '../station';
 import type { OnlineStatus, OtaStatus } from '../types';
+import DataLoader from './DataLoader.vue';
 
 const props = defineProps<{
   ota: OtaStatus | null;
@@ -30,7 +31,6 @@ const canUpload = computed(
   () => available.value && !['pending', 'trial'].includes(props.ota?.state ?? 'disabled'),
 );
 const stateLabel = computed(() => {
-  if (!props.ota && !props.unavailable) return 'MqttChecking';
   if (!available.value) return 'WebUpdateUnavailable';
   return (
     {
@@ -155,8 +155,9 @@ function install() {
         <span>air-display {{ info.versions[1] }}</span>
         <span>air-service {{ info.versions[0] }}</span>
       </p>
+      <DataLoader v-if="!ota && !unavailable" />
       <p
-        v-if="!offer || ota?.state !== 'idle'"
+        v-else-if="!offer || ota?.state !== 'idle'"
         role="status"
         :class="{
           success: available && ['ready', 'installed'].includes(ota?.state ?? ''),
@@ -172,7 +173,10 @@ function install() {
         </div>
         <div v-if="online" class="online">
           <label class="toggle">
-            <span>{{ words.WebOnlineDaily }}</span>
+            <span>
+              {{ words.WebOnlineDaily }}
+              <DataLoader v-if="operation === 'ota-online'" compact />
+            </span>
             <input
               type="checkbox"
               role="switch"

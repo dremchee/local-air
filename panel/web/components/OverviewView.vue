@@ -11,6 +11,7 @@ import { useStation } from '../station';
 import type { Period, Series } from '../types';
 import { weatherIcon } from '../weather';
 import ChartStats from './ChartStats.vue';
+import DataLoader from './DataLoader.vue';
 import ForecastDialog from './ForecastDialog.vue';
 import HistoryBars from './HistoryBars.vue';
 import HistoryDialog from './HistoryDialog.vue';
@@ -29,6 +30,7 @@ const series = shallowRef<Series[]>([]);
 let expires = 0;
 const cursor = shallowRef<number | null>(null);
 const failed = shallowRef(false);
+const loadingHistory = computed(() => feed.value === 'online' && !series.value.length && !failed.value);
 const order = [2, 0, 1, 4, 3];
 const preference = 'local-air.main-sensor';
 function preferredSensor() {
@@ -185,10 +187,20 @@ function point(e: PointerEvent, index: number) {
         <ChevronRight :size="16" aria-hidden="true" />
       </button>
       <div class="segmented">
-        <button type="button" :aria-pressed="period === '24h'" @click="period = '24h'">
+        <button
+          type="button"
+          :aria-pressed="period === '24h'"
+          :aria-busy="loadingHistory && period === '24h'"
+          @click="period = '24h'"
+        >
           {{ words.DayRange }}
         </button>
-        <button type="button" :aria-pressed="period === '30d'" @click="period = '30d'">
+        <button
+          type="button"
+          :aria-pressed="period === '30d'"
+          :aria-busy="loadingHistory && period === '30d'"
+          @click="period = '30d'"
+        >
           {{ words.MonthRange }}
         </button>
       </div>
@@ -199,7 +211,7 @@ function point(e: PointerEvent, index: number) {
         {{ words.Retry }}
       </button>
     </div>
-    <p v-if="!feed" role="status">{{ words.MqttChecking }}</p>
+    <DataLoader v-if="!feed" />
     <div v-if="history && cards.length" class="chart-head">
       <span>{{ words.WebMetric }}</span>
       <span>{{ pointed ?? words.TempRhNow }}</span>
@@ -261,7 +273,7 @@ function point(e: PointerEvent, index: number) {
         </span>
         <ChevronRight v-if="!history && card.index === mainSensor" class="arrow" :size="18" />
         <span v-if="!series[card.index]?.slots.some((slot) => slot[2])" class="empty">
-          {{ series.length ? words.NoMeasurements : failed ? '' : words.HistoryLoading }}
+          {{ series.length ? words.NoMeasurements : '' }}
         </span>
         <HistoryBars
           v-else-if="history"

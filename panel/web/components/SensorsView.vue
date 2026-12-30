@@ -11,7 +11,12 @@ import SettingsLink from './SettingsLink.vue';
 
 const props = defineProps<{ group?: keyof typeof groups }>();
 const page = computed(() => props.group ?? 'sensors');
-const { words, busy, info, run, preview, saved, save, metric, unit, language } = useStation();
+const { words, busy, info, run, operation, preview, saved, save, metric, unit, language } = useStation();
+const calibrating = ref('');
+function calibrate(sensor: string) {
+  calibrating.value = sensor;
+  return run('calibration', { sensor });
+}
 function draft() {
   const s = saved.value.sensors;
   return {
@@ -165,7 +170,8 @@ function submitSensors() {
                 class="subtle"
                 type="button"
                 :disabled="dirty(page)"
-                @click="run('calibration', { sensor: key })"
+                :aria-busy="operation === 'calibration' && calibrating === key"
+                @click="calibrate(key)"
               >
                 {{ words.WebOnDevice }}
               </button>

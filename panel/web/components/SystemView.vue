@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue';
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef, watch } from 'vue';
 
 import { downloadJournal, request } from '../api';
 import { metrics } from '../metrics';
 import { useStation } from '../station';
 import type { Maintenance, OnlineStatus, OtaStatus } from '../types';
+import DataLoader from './DataLoader.vue';
 import FirmwareUpdate from './FirmwareUpdate.vue';
 import MaintenanceBackup from './MaintenanceBackup.vue';
 import SettingsLink from './SettingsLink.vue';
@@ -13,7 +14,8 @@ import SystemResources from './SystemResources.vue';
 
 const { words, busy, operation, info, ask, metric, sensor, failure, language, preview, perform } =
   useStation();
-defineProps<{ group?: string }>();
+const props = defineProps<{ group?: string }>();
+const needsMaintenance = computed(() => props.group !== 'system/about');
 const maintenance = shallowRef<Maintenance | null>(null);
 const unavailable = shallowRef(false);
 const loading = shallowRef(false);
@@ -23,10 +25,10 @@ let refreshPending = false;
 
 function schedule() {
   clearTimeout(timer);
-  if (active && !document.hidden) timer = setTimeout(refresh, 5000);
+  if (active && needsMaintenance.value && !document.hidden) timer = setTimeout(refresh, 5000);
 }
 async function refresh() {
-  if (!active || document.hidden) return;
+  if (!active || !needsMaintenance.value || document.hidden) return;
   if (loading.value) {
     refreshPending = true;
     return;
@@ -67,6 +69,10 @@ function stop() {
   clearTimeout(timer);
   document.removeEventListener('visibilitychange', refresh);
 }
+watch(needsMaintenance, (needed) => {
+  if (needed) refresh();
+  else clearTimeout(timer);
+});
 onMounted(start);
 onActivated(start);
 onDeactivated(stop);
@@ -122,44 +128,16 @@ const confirmReset = () => ask('reset');
 <template>
   <section id="system" :key="group" class="page-enter">
     <template v-if="!group">
-      <FirmwareUpdate
-        :ota="maintenance?.ota ?? null"
-        :on-battery="maintenance?.updatesOnBattery ?? false"
-        :online="maintenance?.online ?? null"
-        :unavailable="unavailable"
-        @refresh="refresh"
-        @status="acceptOta"
-        @online="acceptOnline"
-      />
-      <div v-if="unavailable && !preview" class="maintenance-status">
-        <p role="status">{{ words.WebMaintenanceUnavailable }}</p>
-        <button class="subtle" type="button" :disabled="loading || busy" @click="refresh">
-          {{ words.Retry }}
-        </button>
-      </div>
-      <h2>{{ words.About }}</h2>
-      <fieldset>
-        <template v-for="item in info.about" :key="item[0]">
-          <div class="datum">
-            <span>{{ item[0] }}</span>
-            <a
-              v-if="item[0] === words.FirmwareAuthor || item[0] === words.Repository"
-              :href="(item[0] === words.Repository ? 'https://github.com/' : 'https://') + item[1]"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ item[1] }}
-              <ArrowUpRight :size="17" aria-hidden="true" />
-            </a>
-            <strong v-else>{{ item[1] }}</strong>
-          </div>
-        </template>
-      </fieldset>
+      <h2>{{ words.System }}</h2>
+      <SettingsLink to="system/update" />
+      <SettingsLink to="system/about" />
       <p v-if="maintenance?.diagnostics.displayHeld" class="error" role="alert">
         {{ words.WebDisplayHeld }}
       </p>
       <SettingsLink to="system/diagnostics" />
+      <DataLoader v-if="!maintenance && !unavailable" />
       <MaintenanceBackup
+        v-else
         :available="maintenance?.backup ?? false"
         :update-pending="['pending', 'trial'].includes(maintenance?.ota.state ?? '')"
         @refresh="refresh"
@@ -179,11 +157,43 @@ const confirmReset = () => ask('reset');
         </button>
       </details>
     </template>
+    <template v-else-if="group === 'system/update'">
+      <FirmwareUpdate
+        :ota="maintenance?.ota ?? null"
+        :on-battery="maintenance?.updatesOnBattery ?? false"
+        :online="maintenance?.online ?? null"
+        :unavailable="unavailable"
+        @refresh="refresh"
+        @status="acceptOta"
+        @online="acceptOnline"
+      />
+    </template>
+    <template v-else-if="group === 'system/about'">
+      <h2>{{ words.About }}</h2>
+      <fieldset>
+        <template v-for="item in info.about" :key="item[0]">
+          <div class="datum">
+            <span>{{ item[0] }}</span>
+            <a
+              v-if="item[0] === words.FirmwareAuthor || item[0] === words.Repository"
+              :href="(item[0] === words.Repository ? 'https://github.com/' : 'https://') + item[1]"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ item[1] }}
+              <ArrowUpRight :size="17" aria-hidden="true" />
+            </a>
+            <strong v-else>{{ item[1] }}</strong>
+          </div>
+        </template>
+      </fieldset>
+    </template>
     <template v-else>
       <h2>{{ group === 'system/diagnostics' ? words.Diagnostics : words.Processes }}</h2>
       <SystemResources
         :processes="group === 'system/diagnostics/processes'"
         :fallback="maintenance?.diagnostics"
+        :loading-summary="group === 'system/diagnostics' && !maintenance && !unavailable"
       />
       <template v-if="group === 'system/diagnostics'">
         <SettingsLink to="system/diagnostics/processes" />
@@ -225,6 +235,12 @@ const confirmReset = () => ask('reset');
         </table>
       </template>
     </template>
+    <div v-if="needsMaintenance && unavailable && !preview" class="maintenance-status">
+      <p role="status">{{ words.WebMaintenanceUnavailable }}</p>
+      <button class="subtle" type="button" :disabled="loading || busy" :aria-busy="loading" @click="refresh">
+        {{ words.Retry }}
+      </button>
+    </div>
   </section>
 </template>
 
