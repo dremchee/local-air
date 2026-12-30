@@ -60,26 +60,3 @@ export function usePreviewClock() {
   return { now, tick };
 }
 export type PreviewTime = ReturnType<typeof usePreviewClock>['now']['value'];
-
-// Match the LCD bearings, two-column gaps and centered total ink width.
-export function matrixClock(time: string, digits: number[][], grid: number, caption: boolean) {
-  const width = (ch: string) => (ch === '1' ? 5 : ch === ':' ? 2 : 9);
-  const total = [...time].reduce((n, ch) => n + width(ch) + 2, -2);
-  let x = (grid - total) / 2;
-  const top = grid / 2 - 8 - (caption ? 2 : 0);
-  let path = '',
-    dots = '';
-  for (const ch of time) {
-    if (ch === ':') {
-      for (const row of [4, 10]) dots += `M${x} ${top + row}h2v2h-2z`;
-    } else {
-      const left = x - Number(ch === '1');
-      digits[Number(ch)].forEach((mask, y) => {
-        for (let col = 0; col < 9; col++)
-          if (mask & (256 >> col)) path += `M${left + col} ${top + y}h1v1h-1z`;
-      });
-    }
-    x += width(ch) + 2;
-  }
-  return { path, dots };
-}

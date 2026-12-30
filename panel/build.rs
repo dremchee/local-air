@@ -1,5 +1,8 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
+#[path = "src/ui/savers/eyes/font.rs"]
+mod clock_font;
+
 #[cfg(feature = "packed-art")]
 #[path = "src/ui/icons/pack.rs"]
 mod pack;
@@ -9,6 +12,7 @@ mod pack;
 mod pack_zones;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    clock_font::build(&PathBuf::from(env::var_os("OUT_DIR").unwrap()))?;
     #[cfg(feature = "packed-art")]
     pack::build(&PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("art"))?;
     #[cfg(feature = "packed-tzdb")]

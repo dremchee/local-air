@@ -112,7 +112,7 @@ pub(super) fn dictionary(locale: Locale) -> Value {
         "saverClocks":Clock::ALL.map(|c| (c, locale.text(c.label()))),
         "saverGrids":GridSize::ALL.map(|s| (s, s.label(locale))),
         "defaultGrid":GridSize::default(),
-        "clockDigits":crate::screen::options::DIGITS,
+        "clockGlyphs":crate::screen::options::CLOCK_GLYPHS.map(crate::hex),
         "sleepSeconds":Sleep::ALL.map(|s| (s,s.seconds())),
         "delaySeconds":FullClockDelay::ALL.map(|s| (s,s.seconds())),
         "saverSleep":Sleep::ALL.map(|s| (s, s.label(locale))),

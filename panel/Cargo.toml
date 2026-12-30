@@ -39,6 +39,8 @@ time = { version = "0.3", default-features = false, features = ["std"] }
 archive-backup = { path = "../services/archive-backup", features = ["storage"] }
 
 [build-dependencies]
+skrifa = { version = "0.40", default-features = false, features = ["std"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 jiff-tzdb = "0.1.9"
 resvg = { version = "0.49.0", default-features = false, optional = true }
 miniz_oxide = { version = "0.9.1", optional = true }

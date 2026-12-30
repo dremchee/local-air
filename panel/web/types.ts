@@ -11,7 +11,7 @@ export interface Language {
   saverClocks: Pair[];
   saverGrids: Pair[];
   defaultGrid: string;
-  clockDigits: number[][];
+  clockGlyphs: string[];
   sleepSeconds: [string, number | null][];
   delaySeconds: [string, number | null][];
   saverSleep: Pair[];

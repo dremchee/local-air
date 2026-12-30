@@ -79,7 +79,9 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "skrifa",
  "time",
+ "tiny-skia",
  "ureq",
 ]
 

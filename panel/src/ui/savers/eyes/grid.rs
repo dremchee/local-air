@@ -2,13 +2,13 @@
 use super::*;
 use egui::{ColorImage, Mesh, TextureOptions, Vec2};
 
-use screen::options::{GridSize, DIGITS};
+use screen::options::{GridSize, CLOCK_GLYPHS};
 
 const UNLIT: f32 = 15.;
 const HEADER_END: f32 = 230.;
 const DECAY_SECONDS: f32 = 0.075;
 const TRAIL_STRENGTH: f32 = 0.22;
-const COLON_WIDTH: usize = 2;
+const HEIGHT: usize = 16;
 const GAP: usize = 2;
 
 #[derive(Default, Clone, Copy)]
@@ -86,35 +86,22 @@ impl Grid {
             }
         }
         let n = self.size.cells();
-        let top = n / 2 - 8 - if caption { 2 } else { 0 };
-        // Only the 1 has side bearings: one blank column before it and three after.
-        let width = |digit| if digit == 1 { 5 } else { 9 };
-        let pair_width = |n: u16| width(n / 10) + GAP + width(n % 10);
+        let top = (n - HEIGHT) / 2 - if caption { 2 } else { 0 };
         let [h, m] = time;
-        let total = pair_width(h) + GAP + COLON_WIDTH + GAP + pair_width(m);
-        let left = (n - total) / 2;
-        let colon = left + pair_width(h) + GAP;
-        let minutes = colon + COLON_WIDTH + GAP;
-        for (left, digit) in [
-            (left, h / 10),
-            (left + width(h / 10) + GAP, h % 10),
-            (minutes, m / 10),
-            (minutes + width(m / 10) + GAP, m % 10),
-        ] {
-            let x = left - usize::from(digit == 1);
-            for (row, mask) in DIGITS[digit as usize].iter().enumerate() {
-                for col in 0..9 {
-                    if mask & (0x100 >> col) != 0 {
-                        let cell = &mut self.cells[(top + row) * n + x + col];
-                        cell.light = cell.light.max(digits);
-                    }
+        let glyphs = [h / 10, h % 10, 10, m / 10, m % 10].map(|i| CLOCK_GLYPHS[i as usize]);
+        let total =
+            glyphs.iter().map(|g| g.len() / HEIGHT).sum::<usize>() + GAP * (glyphs.len() - 1);
+        let mut left = (n - total) / 2;
+        for (index, glyph) in glyphs.iter().enumerate() {
+            let width = glyph.len() / HEIGHT;
+            let intensity = if index == 2 { digits * dots } else { digits };
+            for (row, line) in glyph.chunks_exact(width).enumerate() {
+                let start = (top + row) * n + left;
+                for (cell, &coverage) in self.cells[start..start + width].iter_mut().zip(line) {
+                    cell.light = cell.light.max(intensity * (f32::from(coverage) / 255.));
                 }
             }
-        }
-        for row in [4, 5, 10, 11] {
-            for col in colon..colon + COLON_WIDTH {
-                self.cells[(top + row) * n + col].light = digits * dots;
-            }
+            left += width + GAP;
         }
     }
 
@@ -201,6 +188,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn roboto_masks_retain_partial_cell_coverage() {
+        for (index, glyph) in CLOCK_GLYPHS.iter().enumerate() {
+            let width = match index {
+                1 => 5,
+                10 => 2,
+                _ => 9,
+            };
+            assert_eq!(glyph.len(), HEIGHT * width);
+            assert!(glyph.iter().any(|&v| (1..255).contains(&v)));
+            assert!(glyph.iter().any(|&v| v > 200));
+        }
+    }
+
+    #[test]
     fn only_the_two_dots_dim_between_seconds() {
         let mut grid = Grid::default();
         for size in GridSize::ALL {
@@ -215,7 +216,9 @@ mod tests {
                 .zip(bright)
                 .filter_map(|(c, old)| (c.light != old).then_some((old, c.light)))
                 .collect();
-            assert_eq!(changed, vec![(1., 0.22); 8]);
+            let colon = CLOCK_GLYPHS[10];
+            assert_eq!(changed.len(), colon.iter().filter(|&&a| a > 0).count());
+            assert!(changed.iter().all(|&(old, dim)| dim == old * 0.22));
         }
     }
 
