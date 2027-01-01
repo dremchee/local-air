@@ -135,7 +135,7 @@ impl App {
             Page::Addon(_) => self.navigation.step_back(Page::AddonMenu),
             Page::AddonMenu => self.navigation.go_back(Page::Addons),
             Page::Addons => self.navigation.go_back(Page::Menu),
-            Page::AddonInput(screen) => self.navigation.step_back(Page::Addon(screen)),
+            Page::AddonInput(_) | Page::AddonHomeInput => self.close_addon_keyboard(false),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),
             Page::History => self.navigation.go_back(Page::Sensors),
             Page::Legend => self.close_legend(),
@@ -322,8 +322,8 @@ impl App {
             }
             Page::AddonMenu => return self.addon_tap(start, pos),
             Page::Addons => return self.addons_tap(start, pos),
-            Page::AddonInput(screen) => match self.type_key(start, pos) {
-                Some(crate::wifi::KeyboardKey::Submit) => self.enter_addon_text(screen),
+            Page::AddonInput(_) | Page::AddonHomeInput => match self.type_key(start, pos) {
+                Some(crate::wifi::KeyboardKey::Submit) => self.close_addon_keyboard(true),
                 Some(_) => {}
                 None => return false,
             },

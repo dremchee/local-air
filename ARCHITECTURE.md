@@ -163,11 +163,11 @@ The window around the display is built from [components of its own](panel/tools/
 
 The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program. People who only write add-ons use the [packaged simulator](docs/RELEASE.md#simulator) of a release, without this repository.
 
-To repeat the check of its screen, settings and screensaver:
+The [home input example](crates/addon/examples/home_input.rs) opens the system keyboard after a tap. The panel test checks that Back discards the edit and that submitting returns to the same add-on even when another home page disappears. Run it with the screen, settings and screensaver tests.
 
 ```sh
-cargo build -p air-addon --example pulse
-cargo test -p air-display --test addon -- --ignored
+cargo build --locked --offline -p air-addon --examples
+cargo test --locked --offline -p air-display --test addon -- --ignored --test-threads 1
 cargo test -p local-air-preview an_empty_folder -- --ignored
 ```
 

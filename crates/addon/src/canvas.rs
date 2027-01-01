@@ -287,8 +287,8 @@ impl<'a> Canvas<'a> {
 
     /// Show the keyboard of the panel with `title` above a field that holds
     /// `value`. The text comes back in [`Canvas::typed`] with the same `id`,
-    /// a number of your own. Call it on a tap of a screen: the panel does not
-    /// open the keyboard otherwise.
+    /// a number of your own. Only a tap on a screen or the home page can
+    /// open the keyboard. Home input requires a panel newer than 0.2.24.
     pub fn ask(&mut self, id: u32, title: &str, value: &str, keys: Keys) {
         self.draws.push(Draw::Ask {
             id,

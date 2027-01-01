@@ -188,6 +188,7 @@ impl Demo {
                 | Page::Addons
                 | Page::Addon(_)
                 | Page::AddonInput(_)
+                | Page::AddonHomeInput
                 | Page::AddonHome(_)
         ) || (saver && app.screen.mode == air_display::screen::Mode::Saver)
         {

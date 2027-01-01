@@ -73,7 +73,7 @@ fn main() -> std::io::Result<()> {
 | `settings` | — | Switches and choices that the panel draws and keeps |
 | `history` | — | Asks for the last day of each sensor |
 
-Screens and settings share the rows of the add-on's page, which scrolls after six, up to 64. The display is 720 × 720 points. The panel keeps the title and the back arrow, `TOP` high.
+Screens and settings share the rows of the add-on's page, which scrolls after six, up to 64. The display is 720 × 720 points. On a settings screen the panel reserves `TOP` (120 points) for the title and back arrow. A home page starts below the status line at `HOME_TOP` (72 points). Panels through 0.2.24 clip both views at 120 points.
 
 A method runs when something changed: a touch, a reading, a setting or the minute. For an animation, ask for the next frame with `canvas.repaint_after`.
 
@@ -158,7 +158,7 @@ if canvas.link_row(page.take_top(ui::ROW), "Name", &self.name) {
 }
 ```
 
-`typed` has the text in one frame only, so read it in the screen that asked and keep it yourself, with `air_addon::save` if it must outlast a restart. The back arrow leaves the keyboard without a text. The panel opens the keyboard only in answer to a tap on a screen, and takes up to 256 characters.
+`typed` has the text in one frame only, so read it in the screen that asked and keep it yourself, with `air_addon::save` if it must outlast a restart. The back arrow leaves the keyboard without a text. The panel accepts up to 256 characters. Call `ask` on a tap in `screen` or `home`. Both Submit and Back return to the page that requested input. Home page input requires a panel newer than 0.2.24. Screensavers cannot open the keyboard.
 
 ## Animation {#animation}
 

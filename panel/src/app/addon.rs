@@ -1,7 +1,9 @@
 //! What the open add-on drew and the touches it has yet to receive. The
 //! process itself is in `services::addon`.
-use crate::{touch::Pointer, wifi::Keyboard};
-use air_addon::wire::{Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch, IMAGE_BUDGET};
+use crate::{nav::Page, touch::Pointer, wifi::Keyboard};
+use air_addon::wire::{
+    Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch, View, IMAGE_BUDGET,
+};
 use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken. Only moves of the finger
@@ -30,7 +32,7 @@ pub struct Addon {
     pub(crate) keyboard: Keyboard,
     pub(crate) field: Option<(u32, String, Keys)>,
     /// What the user typed, until the add-on has it.
-    pub(crate) typed: Option<(u32, String)>,
+    pub(crate) typed: Option<(View, (u32, String))>,
     /// The add-on was just tapped, so it may open the keyboard.
     pub(crate) tapped: bool,
     /// It did, and the panel has not yet.
@@ -370,32 +372,59 @@ impl Addon {
 pub(crate) const MAX_TYPED: usize = 256;
 
 impl crate::app::App {
-    /// Show the keyboard the add-on asked for on one of its screens.
-    pub(crate) fn open_addon_keyboard(&mut self) {
-        let Some((id, title, value, keys)) = self.addons.open_mut().asked.take() else {
+    /// Only the page that received the tap may open the keyboard. In particular,
+    /// adjacent home pages can still be drawing during a swipe.
+    pub(crate) fn open_addon_keyboard(&mut self, owner: &str, view: View) {
+        let Some((id, title, value, keys)) = self.addons.entry(owner).asked.take() else {
             return;
         };
-        let crate::nav::Page::Addon(screen) = self.navigation.page else {
+        if self.screen.mode != crate::screen::Mode::Active
+            || self.power != crate::system::Power::Closed
+        {
             return;
+        }
+        let input = match (self.navigation.page, view) {
+            (Page::Addon(screen), View::Screen(source))
+                if u32::from(screen) == source && self.addons.open_id() == owner =>
+            {
+                Page::AddonInput(screen)
+            }
+            (Page::AddonHome(place), View::Home) if self.addons.home_of(owner) == Some(place) => {
+                self.addons.choose(owner);
+                Page::AddonHomeInput
+            }
+            _ => return,
         };
-        let locale = self.screen.prefs.locale;
         let mut keyboard = Keyboard::default();
-        keyboard.configure(locale, self.editors.english_input);
+        keyboard.configure(self.screen.prefs.locale, self.editors.english_input);
         keyboard.number_pad = (keys == Keys::Number).then_some(true);
         keyboard.preset(&value, MAX_TYPED);
         let addon = self.addons.open_mut();
         addon.keyboard = keyboard;
         addon.field = Some((id, title, keys));
-        self.reply_page(crate::nav::Page::AddonInput(screen), false);
+        self.reply_page(input, false);
     }
 
-    /// The submit key: the add-on gets the text on the screen it asked from.
-    pub(crate) fn enter_addon_text(&mut self, screen: u8) {
+    pub(crate) fn close_addon_keyboard(&mut self, submit: bool) {
+        let (page, view) = match self.navigation.page {
+            Page::AddonInput(i) => (Page::Addon(i), View::Screen(i.into())),
+            Page::AddonHomeInput => {
+                let Some(i) = self.addons.home_of(self.addons.open_id()) else {
+                    self.navigation.step_back(Page::Sensors);
+                    return;
+                };
+                (Page::AddonHome(i), View::Home)
+            }
+            _ => return,
+        };
         let addon = self.addons.open_mut();
-        if let Some((id, ..)) = addon.field {
-            addon.typed = Some((id, addon.keyboard.take()));
+        if let Some((id, ..)) = addon.field.take() {
+            let text = addon.keyboard.take();
+            if submit {
+                addon.typed = Some((view, (id, text)));
+            }
         }
-        self.navigation.step_back(crate::nav::Page::Addon(screen));
+        self.navigation.step_back(page);
     }
 
     /// The add-on whose screensaver is chosen and can be drawn.
@@ -448,6 +477,30 @@ impl crate::app::App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_request_cannot_open_over_another_page() {
+        let mut app = crate::app::App::co2();
+        for id in ["a", "b"] {
+            app.addons.entry(id).manifest = Some(Manifest {
+                home: true,
+                ..Default::default()
+            });
+        }
+        app.navigation.page = Page::AddonHome(0);
+        app.addons.choose("a");
+        for (owner, view) in [
+            ("b", View::Home),
+            ("a", View::Screen(0)),
+            ("a", View::Saver),
+        ] {
+            app.addons.entry(owner).asked = Some((1, "Name".into(), String::new(), Keys::Text));
+            app.open_addon_keyboard(owner, view);
+            assert_eq!(app.navigation.page, Page::AddonHome(0));
+            assert_eq!(app.addons.open_id(), "a");
+            assert!(app.addons.entry(owner).asked.is_none());
+        }
+    }
 
     #[test]
     fn a_finger_does_not_stay_down_in_the_next_view() {

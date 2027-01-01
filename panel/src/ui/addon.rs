@@ -147,7 +147,10 @@ impl Egui {
     }
 
     pub(super) fn addon_page(&self, app: &App, p: &Painter) -> bool {
-        if let Page::AddonInput(_) = app.navigation.page {
+        if matches!(
+            app.navigation.page,
+            Page::AddonInput(_) | Page::AddonHomeInput
+        ) {
             self.addon_keyboard(app, p);
             return true;
         }

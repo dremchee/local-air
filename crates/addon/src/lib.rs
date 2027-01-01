@@ -69,7 +69,7 @@ pub trait Addon {
     fn screen(&mut self, screen: usize, canvas: &mut Canvas<'_>, data: &Data);
 
     /// Draw the page of the home screen. The panel keeps the status line at
-    /// the top, [`TOP`] high.
+    /// the top, [`HOME_TOP`] high.
     fn home(&mut self, _canvas: &mut Canvas<'_>, _data: &Data) {}
 
     /// Draw the screensaver on the whole display.
@@ -78,3 +78,7 @@ pub trait Addon {
 
 /// The height of the title of the panel.
 pub const TOP: f32 = 120.;
+
+/// The height reserved for the status line on an add-on home page.
+/// Panels through 0.2.24 clip the home page at [`TOP`] instead.
+pub const HOME_TOP: f32 = 72.;

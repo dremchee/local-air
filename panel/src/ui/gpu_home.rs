@@ -130,7 +130,7 @@ impl Egui {
                 let Some(addon) = app.addons.home((-2 - slice.page) as u8) else {
                     return;
                 };
-                let body = Rect::from_min_max(pos2(0., nav::MENU_TOP), pos2(720., 720.));
+                let body = Rect::from_min_max(pos2(0., air_addon::HOME_TOP), pos2(720., 720.));
                 match &addon.error {
                     Some(error) => {
                         let at = body.center() + vec2(dx, 0.);

@@ -8,7 +8,7 @@ Forecast Iot Automation Update Location PrivateCloud Web MqttInfo Broker Reset W
 Units DateTime true false Overview System Processes Sensor Main List Search Results Format Auth Input Host
 Port Suffix Username Password Confirm Name Security Details Error Edit Keyboard Visible ResetCo2
 ResetTvoc Co2Confirm TvocConfirm Busy Kind Restore Journal ClearJournal Installation Navigation
-Pm25Interval Pm25Window Pm25Time Weather Addons AddonMenu Addon AddonInput AddonHome Standard HistoryStandard Temperature Tvoc Zone Review Date Time 0 1 2 3 4";
+Pm25Interval Pm25Window Pm25Time Weather Addons AddonMenu Addon AddonInput AddonHomeInput AddonHome Standard HistoryStandard Temperature Tvoc Zone Review Date Time 0 1 2 3 4";
 const CLOCK_ERRORS: &str =
     "network_pending dns no_public_ipv4 udp_timeout udp_refused invalid_reply
 server_backoff stale_sample worker io retry_wait public_timeout";

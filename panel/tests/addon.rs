@@ -383,3 +383,66 @@ fn a_long_page_of_an_add_on_scrolls_to_its_last_rows() {
     }
     assert_eq!(ui.app.navigation.page, Page::Addon(8));
 }
+
+#[test]
+#[ignore = "needs: cargo build -p air-addon --examples"]
+fn keyboard_returns_to_the_requesting_home_even_with_other_add_ons() {
+    let dir = std::env::temp_dir().join(format!("local-air-home-input-{}", std::process::id()));
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/examples");
+    let put = |name: &str, bin: &str| {
+        let path = dir.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::copy(examples.join(bin), path.join("addon")).unwrap();
+    };
+    put("a", "pulse");
+    put("b", "home_input");
+    let mut ui = Preview::new().unwrap();
+    ui.app.screen.unix = 1_797_349_260;
+    let mut installed = Installed::new(dir.clone());
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let mut settle = |ui: &mut Preview, ms: u64| {
+        let end = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < end {
+            installed.pump(&mut ui.app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        ui.render(&mut pixels).unwrap();
+        pixels.clone()
+    };
+    let tap = |ui: &mut Preview, x, y| {
+        for down in [true, false] {
+            ui.app.input(Pointer::button(x, y, down));
+        }
+    };
+    let start = Instant::now();
+    while !["a", "b"]
+        .iter()
+        .all(|id| ui.app.addons.get(id).is_some_and(|a| a.manifest.is_some()))
+    {
+        assert!(start.elapsed() < START);
+        settle(&mut ui, 100);
+    }
+    ui.app.navigation.page = Page::AddonHome(1);
+    let initial = settle(&mut ui, 400);
+    tap(&mut ui, 360., 360.);
+    settle(&mut ui, 400);
+    assert_eq!(ui.app.navigation.page, Page::AddonHomeInput);
+    assert_eq!(ui.app.addons.open().id, "b");
+    tap(&mut ui, 55., 55.);
+    assert_eq!(ui.app.navigation.page, Page::AddonHome(1));
+    let cancelled = settle(&mut ui, 400);
+    assert!(initial[120 * SIDE..] == cancelled[120 * SIDE..]);
+    tap(&mut ui, 360., 360.);
+    settle(&mut ui, 400);
+    tap(&mut ui, 60., 314.);
+    settle(&mut ui, 300);
+    // Another home goes away while the user is typing.
+    std::fs::remove_dir_all(dir.join("a")).unwrap();
+    settle(&mut ui, 1500);
+    assert!(ui.app.addons.get("a").is_none());
+    tap(&mut ui, 600., 666.);
+    assert_eq!(ui.app.navigation.page, Page::AddonHome(0));
+    let named = settle(&mut ui, 450);
+    assert!(initial[120 * SIDE..] != named[120 * SIDE..]);
+    std::fs::remove_dir_all(dir).unwrap();
+}

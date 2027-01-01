@@ -37,7 +37,7 @@ impl App {
                 let secret = field == mqtt_settings::Field::Password;
                 (Owner::Broker, secret, field.limit())
             }
-            Page::AddonInput(_) => {
+            Page::AddonInput(_) | Page::AddonHomeInput => {
                 let secret = matches!(
                     self.addons.open().field,
                     Some((.., air_addon::wire::Keys::Secret))

@@ -155,9 +155,7 @@ impl Run {
                 self.due = (frame.repaint_ms != wire::NEVER)
                     .then(|| now + Duration::from_millis(frame.repaint_ms.into()));
                 app.addons.entry(id).receive(frame);
-                if app.addons.open_id() == id {
-                    app.open_addon_keyboard();
-                }
+                app.open_addon_keyboard(id, self.view);
                 changed = true;
             }
             Ok(Err(e)) if e.kind() == io::ErrorKind::UnexpectedEof => return Err("stopped".into()),
@@ -181,11 +179,11 @@ impl Run {
             self.view = view;
             changed = true;
         }
-        // It waits for the screen it was typed for.
-        let text = match view {
-            View::Screen(_) => addon.typed.take(),
-            _ => None,
-        };
+        // Do not send an answer to a different view, even of the same add-on.
+        let text = addon
+            .typed
+            .take_if(|(owner, _)| *owner == view)
+            .map(|(_, text)| text);
         let idle = text.is_none()
             && addon.touches.is_empty()
             && data == self.data
@@ -515,7 +513,7 @@ fn leave(app: &mut App, open: bool) {
     let page = app.navigation.page;
     let lost = match page {
         Page::AddonHome(_) => page.home_index() < app.first_home(),
-        Page::AddonMenu | Page::Addon(_) | Page::AddonInput(_) => open,
+        Page::AddonMenu | Page::Addon(_) | Page::AddonInput(_) | Page::AddonHomeInput => open,
         Page::Addons => app.addons.listed().next().is_none(),
         _ => false,
     };
