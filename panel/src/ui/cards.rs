@@ -25,22 +25,41 @@ impl Egui {
             percent: app.screen.prefs.percent,
         }
         .paint(p);
-        air_ui::widget::PageDots {
-            first: app.first_home(),
-            last: 1,
-            selected: app.navigation.motion.dot(app.navigation.page.home_index()),
+        let notice = app.update_notice();
+        if let Some(area) = notice {
+            let bounds = Rect::from(area).shrink2(vec2(0., 10.));
+            let label = app.screen.prefs.locale.text(Key::OtaReady);
+            let ink = color::SUCCESS;
+            p.rect_filled(bounds, 26., ink.gamma_multiply(0.15));
+            p.text(
+                bounds.center() - vec2(10., 0.),
+                Align2::CENTER_CENTER,
+                label,
+                widgets::fit_font(p, label, 25., bounds.width() - 52.),
+                ink,
+            );
+            let tip = bounds.right_center() - vec2(17., 0.);
+            p.add(egui::Shape::line(
+                vec![tip - vec2(7., 7.), tip, tip - vec2(7., -7.)],
+                egui::Stroke::new(3_f32, ink),
+            ));
+        } else {
+            air_ui::widget::PageDots {
+                first: app.first_home(),
+                last: 1,
+                selected: app.navigation.motion.dot(app.navigation.page.home_index()),
+            }
+            .paint(p);
         }
-        .paint(p);
         if matches!(app.navigation.page, Page::Summary | Page::AddonHome(_)) {
             return;
         }
-        p.text(
-            pos2(66., 36.),
-            Align2::LEFT_CENTER,
-            self.header_clock(app),
-            FontId::proportional(air_ui::text::LABEL),
-            white,
-        );
+        let clock = self.header_clock(app);
+        let font = match notice {
+            Some(area) => widgets::fit_font(p, &clock, air_ui::text::LABEL, area.min.x - 76.),
+            None => FontId::proportional(air_ui::text::LABEL),
+        };
+        p.text(pos2(66., 36.), Align2::LEFT_CENTER, clock, font, white);
     }
 
     pub(super) fn display_time(&self, app: &App) -> Option<time::OffsetDateTime> {

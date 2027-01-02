@@ -1,7 +1,7 @@
 //! Actions of the update page.
 use crate::{
     app::{installation::Phase as InstallPhase, App},
-    input::geometry::Point,
+    input::geometry::{Area, Point},
     nav::Page,
     services::online::lcd::Phase,
     settings,
@@ -9,6 +9,15 @@ use crate::{
 use std::time::Instant;
 
 impl App {
+    pub(crate) fn update_notice(&self) -> Option<Area> {
+        let nav = &self.navigation;
+        (nav.page.is_home()
+            && self.maintenance.firmware.has_notice()
+            && nav.motion.drag.is_none()
+            && nav.motion.slide_ends().is_none())
+        .then_some(Area::new(210., 0., 300., 72.))
+    }
+
     pub(crate) fn needs_install_restart(&self) -> bool {
         self.maintenance.firmware.phase == Phase::Disabled
             && self.maintenance.installation.phase == InstallPhase::Done

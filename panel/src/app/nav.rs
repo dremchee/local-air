@@ -692,6 +692,9 @@ impl App {
             }
         }
         changed |= self.preview_keys(page, routed);
+        if page == Page::Update && self.navigation.page != page {
+            self.maintenance.firmware.acknowledge();
+        }
         if self.navigation.page != page
             && (self.navigation.page == Page::PrivateCloud || page == Page::PrivateCloud)
         {

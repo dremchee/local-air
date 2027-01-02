@@ -200,6 +200,13 @@ impl App {
     }
 
     pub(super) fn tap(&mut self, start: Point, pos: Point, scroll: f32) -> bool {
+        if self
+            .update_notice()
+            .is_some_and(|area| start.inside(area) && pos.inside(area))
+        {
+            self.go_to(Page::Update);
+            return true;
+        }
         if self.navigation.page == Page::Installation {
             let top = start.inside(PRIMARY) && pos.inside(PRIMARY);
             let bottom = start.inside(ENTRY) && pos.inside(ENTRY);

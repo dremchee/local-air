@@ -66,6 +66,9 @@ impl Firmware {
             .then(release),
             ..Self::default()
         };
+        if phase == Phase::Available {
+            self.notice = self.release.as_ref().map(|r| r.sequence);
+        }
     }
 
     /// The state that follows the running work, or None when idle.

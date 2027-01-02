@@ -34,6 +34,10 @@ pub(crate) enum Phase {
 #[derive(Default)]
 pub struct Firmware {
     pub(crate) phase: Phase,
+    // The home header follows the signed offer even when the update page
+    // has never been opened. Keep acknowledgement local to this boot.
+    notice: Option<u32>,
+    seen: Option<u32>,
     /// The startup scripts accept an update without a cable.
     pub(crate) on_battery: bool,
     release: Option<Release>,
@@ -100,6 +104,25 @@ fn install(release: Release) -> Phase {
 }
 
 impl Firmware {
+    pub(crate) fn has_notice(&self) -> bool {
+        self.notice.is_some() && self.notice != self.seen
+    }
+
+    pub(crate) fn acknowledge(&mut self) {
+        if self.phase == Phase::Available {
+            self.seen = self.release.as_ref().map(|r| r.sequence);
+        }
+    }
+
+    fn sync_notice(&mut self, state: &State) -> bool {
+        let before = self.has_notice();
+        self.notice = match (&state.pending, state.last.as_ref().map(|r| &r.result)) {
+            (None, Some(Ok(Fetched::Available(r)))) => Some(r.sequence),
+            _ => None,
+        };
+        before != self.has_notice()
+    }
+
     pub(crate) fn release(&self) -> Option<&Release> {
         self.release.as_ref()
     }
@@ -257,7 +280,8 @@ impl Firmware {
         if !visible {
             self.cancel();
             self.refresh = None;
-            return false;
+            // No flash reads or signature checks in the home render loop.
+            return self.sync_notice(&STATE.lock().unwrap());
         }
         if let Some(deadline) = self.deadline {
             return now >= deadline && self.cancel();
@@ -377,8 +401,23 @@ fn check_offer_download_and_review_are_distinct_actions() {
         result: Ok(Fetched::Available(offer.clone())),
     });
     let now = Instant::now();
+    assert!(f.sync_notice(&state));
+    assert!(f.has_notice());
+    assert_eq!(f.phase, Phase::Disabled);
+    assert!(!f.sync_notice(&state));
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::Available);
+    f.acknowledge();
+    assert!(!f.has_notice());
+    assert!(!f.sync_notice(&state));
+    let mut newer = offer.clone();
+    newer.sequence += 1;
+    state.last.as_mut().unwrap().result = Ok(Fetched::Available(newer));
+    assert!(f.sync_notice(&state));
+    assert!(f.has_notice());
+    state.last.as_mut().unwrap().result = Ok(Fetched::Available(offer.clone()));
+    assert!(f.sync_notice(&state));
+    assert!(!f.has_notice());
     assert!(f.can_download());
     assert!(!f.install(now));
     assert!(!state.request(Some(18)));
@@ -392,6 +431,8 @@ fn check_offer_download_and_review_are_distinct_actions() {
     });
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::DownloadFailed(Failure::Network));
+    f.sync_notice(&state);
+    assert!(!f.has_notice());
     assert!(f.can_download());
     assert!(!f.install(now));
     state.last.as_mut().unwrap().result = Err(Failure::Invalid);

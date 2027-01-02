@@ -1,6 +1,39 @@
 use super::*;
 use crate::locale::Locale;
 
+#[cfg(not(target_arch = "arm"))]
+#[test]
+fn home_update_notice_opens_the_offer_without_downloading() {
+    use crate::{input::geometry::point, services::online::Simulated, touch::Pointer};
+    let mut ui = Preview::new().unwrap();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let tap = |app: &mut App, x, y| {
+        app.input(Pointer::Down(point(x, y)));
+        app.input(Pointer::Up(point(x, y)));
+    };
+    for home in [Page::Sensors, Page::Quick, Page::Summary] {
+        ui.app.navigation.page = home;
+        ui.app.maintenance.firmware.simulate(Simulated::Current);
+        ui.render(&mut pixels).unwrap();
+        let normal = pixels.clone();
+        tap(&mut ui.app, 360., 36.);
+        assert_eq!(ui.app.navigation.page, home);
+        ui.app.maintenance.firmware.simulate(Simulated::Available);
+        ui.render(&mut pixels).unwrap();
+        assert!(pixels[..72 * SIDE] != normal[..72 * SIDE]);
+        assert!(pixels[72 * SIDE..] == normal[72 * SIDE..]);
+        ui.app.navigation.motion.drag = Some(0.5);
+        assert!(ui.app.update_notice().is_none());
+        ui.app.navigation.motion.drag = None;
+        tap(&mut ui.app, 360., 36.);
+        assert_eq!(ui.app.navigation.page, Page::Update);
+        assert_eq!(ui.app.maintenance.firmware.phase, Phase::Available);
+        tap(&mut ui.app, 60., 60.);
+        assert_eq!(ui.app.navigation.page, home);
+        assert!(ui.app.update_notice().is_none());
+    }
+}
+
 #[test]
 fn unavailable_ota_is_a_message_without_a_button() {
     let mut ui = Preview::new().unwrap();
