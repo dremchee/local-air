@@ -270,10 +270,11 @@ impl<'a> Canvas<'a> {
         self.page.as_ref().map_or(0, |(route, _)| *route)
     }
 
-    /// Show an inner page of this screen from the next frame on. The panel
-    /// writes `title` above it, and its back arrow returns here. `route` is a
-    /// number of your own other than 0, which [`Canvas::route`] then gives.
-    /// Only a screen has inner pages.
+    /// Open an inner page on the next frame. Pick a nonzero number for
+    /// [`Canvas::route`]. Settings supplies the title and back arrow. On
+    /// Home, draw your own header and use [`Canvas::back`] for the arrow.
+    /// Panels newer than 0.2.25 also route a right swipe on an inner home
+    /// page to Back and reserve home paging for the root.
     pub fn open(&mut self, route: u32, title: &str) {
         self.memory.pages.push((route, title.into()));
         self.repaint_ms = 0;

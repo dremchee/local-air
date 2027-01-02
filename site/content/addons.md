@@ -141,7 +141,9 @@ if canvas.link_row(page.take_top(ui::ROW), "Network", "Home") {
 }
 ```
 
-The panel writes the title above the page. Its back arrow and the swipe to it return to the page before, and from the first page they leave the screen. `canvas.back` does the same from a button of yours. Pages can open further pages. What an inner page shows, such as the chosen item, stays in your struct. Another screen starts at itself, and the home page and the screensaver have no inner pages.
+The panel writes the title above the page. Its back arrow and the swipe to it return to the page before, and from the first page they leave the screen. `canvas.back` does the same from a button of yours. Pages can open further pages. What an inner page shows, such as the chosen item, stays in your struct. Another screen starts at its root. The screensaver has no inner pages.
+
+The home page keeps its own history. Use `canvas.open` and `canvas.route` in `home` just as in `screen`. Draw the title and back button yourself below the status line and call `canvas.back()` on a tap. On panels newer than v0.2.25, a right swipe returns one level and a left swipe stays inside the add-on. Horizontal swipes switch Local Air pages only at the root. Rebuild the add-on with the updated library to enable this behavior.
 
 ## Text input {#text}
 

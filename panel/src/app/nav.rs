@@ -150,9 +150,7 @@ impl Page {
     }
     /// Only the handler that still owns the press may recognize a back swipe.
     pub(crate) fn swipes_back(self, from: Point, to: Point) -> bool {
-        let delta = to - from;
-        delta.x > 100.
-            && delta.x >= 3. * delta.y.abs()
+        back_swipe(from, to)
             && !self.is_home()
             && !self.keyboard()
             && self != Self::Diagnostics(Diagnostic::Screen)
@@ -188,6 +186,11 @@ struct Return {
     to: Page,
 }
 
+fn back_swipe(from: Point, to: Point) -> bool {
+    let delta = to - from;
+    delta.x > 100. && delta.x >= 3. * delta.y.abs()
+}
+
 /// A press belongs to one handler until release or cancellation. Once
 /// vertical scrolling starts, turning right cannot turn it into Back.
 #[derive(Clone, Copy)]
@@ -197,6 +200,7 @@ pub(crate) struct Contact {
     pub stopped: bool,
     pub dragged: bool,
     pub scrolling: bool,
+    inner_home: bool,
 }
 
 impl Contact {
@@ -207,6 +211,7 @@ impl Contact {
             stopped,
             dragged: false,
             scrolling: false,
+            inner_home: false,
         }
     }
 
@@ -863,12 +868,19 @@ impl App {
                 let footer = self.navigation.page == Page::About && pos.inside(settings::FOOTER);
                 let stopped =
                     !home && !footer && self.navigation.motion.down(now, self.navigation.scroll);
-                self.navigation.contact = Some(Contact::new(pos, self.navigation.scroll, stopped));
+                let mut contact = Contact::new(pos, self.navigation.scroll, stopped);
+                // Keep the gesture with the page where the finger went down,
+                // even if the add-on sends a new frame before release.
+                if let Page::AddonHome(place) = self.navigation.page {
+                    contact.inner_home =
+                        home && self.addons.home(place).is_some_and(|a| a.has_inner_page());
+                }
+                self.navigation.contact = Some(contact);
                 if self.tvoc_modal() {
                     self.sensors.tvoc.pressed = pos.inside(crate::app::tvoc::OK);
                     return self.sensors.tvoc.pressed;
                 }
-                if home {
+                if home && !contact.inner_home {
                     return self.navigation.motion.grab_page(self.navigation.page);
                 }
                 if self.power == Power::Closed
@@ -941,6 +953,14 @@ impl App {
                 self.sync_tvoc_warning();
             }
             return true;
+        }
+        if contact.inner_home {
+            return released
+                && back_swipe(start, pos)
+                && self
+                    .addons
+                    .touched(self.navigation.page)
+                    .is_some_and(|a| a.leave_page());
         }
         let horizontal = delta.x.abs() > delta.y.abs() && delta.x.abs() >= 6.;
         // A gesture belongs to the slider if it started on its handle or

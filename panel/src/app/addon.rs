@@ -273,10 +273,14 @@ impl Addon {
         }
     }
 
+    pub(crate) fn has_inner_page(&self) -> bool {
+        self.inner.is_some() && self.error.is_none()
+    }
+
     /// Ask the add-on to leave its inner page. False when there is none, and
     /// Back then leaves the screen.
     pub(crate) fn leave_page(&mut self) -> bool {
-        if self.inner.is_none() || self.error.is_some() {
+        if !self.has_inner_page() {
             return false;
         }
         self.touches.push(Touch::Back);
@@ -477,6 +481,61 @@ impl crate::app::App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inner_home_swipes_belong_to_the_visible_addon_until_release() {
+        use crate::input::geometry::point;
+        let mut app = crate::app::App::co2();
+        for id in ["a", "b"] {
+            app.addons.entry(id).manifest = Some(Manifest {
+                home: true,
+                ..Default::default()
+            });
+        }
+        app.addons.choose("a");
+        app.screen.clock_unavailable = false;
+        app.screen.unix = 1_797_349_260;
+        app.navigation.page = Page::AddonHome(1);
+        let id = app.addons.home(1).unwrap().id.clone();
+        assert_ne!(id, app.addons.open_id());
+        app.addons.entry(&id).receive(Frame {
+            draws: vec![Draw::Page {
+                title: "Details".into(),
+            }],
+            repaint_ms: 0,
+        });
+        for (x, y, back) in [
+            (30., 300., false),
+            (459., 300., false),
+            (650., 500., false),
+            (650., 300., true),
+        ] {
+            app.input(Pointer::button(360., 300., true));
+            app.input(Pointer::Move(point(x, y)));
+            assert!(app.navigation.motion.drag.is_none());
+            assert!(!app.addons.entry(&id).touches.contains(&Touch::Back));
+            app.input(Pointer::button(x, y, false));
+            assert_eq!(app.navigation.page, Page::AddonHome(1));
+            let events = std::mem::take(&mut app.addons.entry(&id).touches);
+            assert_eq!(
+                events.iter().filter(|t| **t == Touch::Back).count(),
+                usize::from(back)
+            );
+            assert!(app.addons.open().touches.is_empty());
+        }
+        // A return to the root in mid-gesture cannot swipe the panel away.
+        app.input(Pointer::button(620., 300., true));
+        app.addons.entry(&id).receive(Frame {
+            draws: vec![],
+            repaint_ms: 0,
+        });
+        app.input(Pointer::button(80., 300., false));
+        assert_eq!(app.navigation.page, Page::AddonHome(1));
+        app.input(Pointer::button(620., 300., true));
+        app.input(Pointer::Move(point(80., 300.)));
+        app.input(Pointer::button(80., 300., false));
+        assert_eq!(app.navigation.page, Page::AddonHome(0));
+    }
 
     #[test]
     fn a_late_request_cannot_open_over_another_page() {

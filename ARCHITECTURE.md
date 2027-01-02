@@ -163,6 +163,8 @@ The window around the display is built from [components of its own](panel/tools/
 
 The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program. People who only write add-ons use the [packaged simulator](docs/RELEASE.md#simulator) of a release, without this repository.
 
+The add-on library keeps separate histories for Home and Settings. On inner pages both views use the same `Draw::Page` and `Touch::Back` messages. The panel checks the visible home add-on at touch-down. A right swipe goes back one level and paging resumes at the root. Run `cargo test --locked --offline -p air-addon -p air-display --lib home_` to check route isolation, swipe direction and ownership with multiple add-ons.
+
 The [home input example](crates/addon/examples/home_input.rs) opens the system keyboard after a tap. The panel test checks that Back discards the edit and that submitting returns to the same add-on even when another home page disappears. Run it with the screen, settings and screensaver tests.
 
 ```sh
