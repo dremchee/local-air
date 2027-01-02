@@ -146,6 +146,8 @@ pub struct Motion {
     // A page replaced by another slides out. Back slides the other way.
     transition: Tween,
     transition_back: bool,
+    /// Number of stationary rows above the animated page.
+    pub(crate) fixed_top: usize,
     /// The slide is vertical: a keyboard rises (true) or falls (false).
     transition_rise: Option<bool>,
 }
@@ -538,6 +540,21 @@ impl Motion {
         self.transition = Tween::new(0., 1., self.now, TRANSITION_MS);
         self.transition_back = back;
         self.transition_rise = None;
+        self.fixed_top = 0;
+    }
+
+    pub(crate) fn addon_transition(&mut self, back: bool, home: bool) {
+        if self.now.is_zero()
+            || self.drag.is_some()
+            || self.slide_ends().is_some()
+            || self.transition_rise().is_some()
+        {
+            return;
+        }
+        self.start_transition(back);
+        if home {
+            self.fixed_top = air_addon::HOME_TOP as usize;
+        }
     }
 
     pub fn page(&mut self, old: Page, new: Page, back: bool) {

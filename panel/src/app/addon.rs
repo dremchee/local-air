@@ -24,8 +24,11 @@ pub struct Addon {
     pub(crate) values: BTreeMap<String, u32>,
     pub(crate) touches: Vec<Touch>,
     pub(crate) draws: Vec<Draw>,
-    /// The title of the inner page the add-on has open.
-    pub(crate) inner: Option<String>,
+    /// The protocol sends the visible title, including for add-on drawn
+    /// Back buttons. Keep recent titles to recognize returns to a parent.
+    pages: std::collections::VecDeque<String>,
+    ready: bool,
+    pub(crate) sent_back: bool,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
     /// The field of the keyboard page and what it was opened for.
@@ -213,21 +216,55 @@ impl Addon {
     /// finger was lifted there, so the next view begins with letting go of it.
     pub(crate) fn change_view(&mut self) {
         self.draws.clear();
-        self.inner = None;
+        self.ready = false;
+        self.sent_back = false;
         self.touches.clear();
         self.touches.push(Touch::Cancel);
     }
 
-    pub(crate) fn receive(&mut self, frame: Frame) {
-        self.draws = frame.draws;
-        self.inner = self.draws.iter().find_map(|draw| match draw {
-            Draw::Page { title } => Some(title.clone()),
+    /// Return the direction only when the destination actually arrives.
+    /// The first frame after a view switch belongs to the outer transition.
+    fn page_change(&mut self, title: Option<&str>) -> Option<bool> {
+        let ready = std::mem::replace(&mut self.ready, true);
+        let back = std::mem::take(&mut self.sent_back);
+        if self.pages.back().map(String::as_str) == title {
+            return None;
+        }
+        let Some(title) = title else {
+            self.pages.clear();
+            return ready.then_some(true);
+        };
+        let parent = self.pages.iter().rposition(|name| name == title);
+        if let Some(i) = parent {
+            self.pages.truncate(i + 1);
+        } else {
+            // Bound memory even for a guest that changes the title every frame.
+            if self.pages.len() == 32 {
+                self.pages.pop_front();
+            }
+            self.pages.push_back(title.into());
+        }
+        ready.then_some(back || parent.is_some())
+    }
+
+    pub(crate) fn receive(&mut self, mut frame: Frame) -> Option<bool> {
+        let title = frame.draws.iter().find_map(|draw| match draw {
+            Draw::Page { title } => Some(title.as_str()),
             _ => None,
         });
+        let direction = self.page_change(title);
+        // An immediate redraw after a tap may contain just the controls
+        // before the one that navigated. Keep the last complete picture
+        // while still consuming one-shot uploads and keyboard requests.
+        let hold = self.tapped
+            && frame.repaint_ms == 0
+            && direction.is_none()
+            && !self.draws.is_empty()
+            && !frame.draws.iter().any(|d| matches!(d, Draw::Drop { .. }));
         // A later frame may replace this one before the panel draws it, so
         // the pixels, which come once, are kept apart.
         let salt = salt(&self.id);
-        for draw in &mut self.draws {
+        for draw in &mut frame.draws {
             // Two add-ons may number their pictures alike.
             if let Draw::Shader { key, .. } | Draw::Image { key, .. } | Draw::Drop { key } = draw {
                 *key ^= salt;
@@ -271,10 +308,14 @@ impl Addon {
                 }
             }
         }
+        if !hold {
+            self.draws = frame.draws;
+        }
+        direction
     }
 
     pub(crate) fn has_inner_page(&self) -> bool {
-        self.inner.is_some() && self.error.is_none()
+        self.ready && !self.pages.is_empty() && self.error.is_none()
     }
 
     /// Ask the add-on to leave its inner page. False when there is none, and
@@ -306,7 +347,7 @@ impl Addon {
         let Some(manifest) = &self.manifest else {
             return "Add-on";
         };
-        if let (Some(_), Some(inner)) = (screen, &self.inner) {
+        if let (Some(_), Some(inner)) = (screen.filter(|_| self.ready), self.pages.back()) {
             return inner;
         }
         screen
@@ -376,24 +417,45 @@ impl Addon {
 pub(crate) const MAX_TYPED: usize = 256;
 
 impl crate::app::App {
-    /// Only the page that received the tap may open the keyboard. In particular,
-    /// adjacent home pages can still be drawing during a swipe.
+    /// A neighbor can still be drawing during a home swipe. Only the
+    /// current view may start an animation or bring up its keyboard.
+    fn owns_addon_view(&self, owner: &str, view: View) -> bool {
+        if self.screen.mode != crate::screen::Mode::Active
+            || self.power != crate::system::Power::Closed
+        {
+            return false;
+        }
+        match (self.navigation.page, view) {
+            (Page::Addon(screen), View::Screen(source)) => {
+                u32::from(screen) == source && self.addons.open_id() == owner
+            }
+            (Page::AddonHome(place), View::Home) => self.addons.home_of(owner) == Some(place),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn addon_frame(&mut self, owner: &str, view: View, frame: Frame) {
+        let direction = self.addons.entry(owner).receive(frame);
+        self.open_addon_keyboard(owner, view);
+        if let Some(back) = direction {
+            if self.owns_addon_view(owner, view) {
+                self.navigation
+                    .motion
+                    .addon_transition(back, view == View::Home);
+            }
+        }
+    }
+
     pub(crate) fn open_addon_keyboard(&mut self, owner: &str, view: View) {
         let Some((id, title, value, keys)) = self.addons.entry(owner).asked.take() else {
             return;
         };
-        if self.screen.mode != crate::screen::Mode::Active
-            || self.power != crate::system::Power::Closed
-        {
+        if !self.owns_addon_view(owner, view) {
             return;
         }
-        let input = match (self.navigation.page, view) {
-            (Page::Addon(screen), View::Screen(source))
-                if u32::from(screen) == source && self.addons.open_id() == owner =>
-            {
-                Page::AddonInput(screen)
-            }
-            (Page::AddonHome(place), View::Home) if self.addons.home_of(owner) == Some(place) => {
+        let input = match self.navigation.page {
+            Page::Addon(screen) => Page::AddonInput(screen),
+            Page::AddonHome(_) => {
                 self.addons.choose(owner);
                 Page::AddonHomeInput
             }

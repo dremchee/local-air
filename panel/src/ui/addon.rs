@@ -405,6 +405,103 @@ fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
 mod tests {
     use super::*;
 
+    fn page(title: Option<&str>, gray: u8) -> wire::Frame {
+        let mut draws = vec![wire::Draw::Rect {
+            rect: [0., 120., 720., 600.],
+            radius: 0.,
+            stroke: 0.,
+            color: wire::Color::rgb(gray, gray, gray),
+        }];
+        if let Some(title) = title {
+            draws.push(wire::Draw::Page {
+                title: title.into(),
+            });
+        }
+        wire::Frame {
+            draws,
+            repaint_ms: 100,
+        }
+    }
+
+    #[test]
+    fn inner_pages_slide_below_the_stationary_status_line() {
+        use std::time::Duration;
+        for effect in crate::screen::EFFECTS {
+            let mut ui = crate::Preview::new().unwrap();
+            let mut pixels = vec![[0; 4]; SIDE * SIDE];
+            let top = SIDE * air_addon::HOME_TOP as usize;
+            ui.app.screen.prefs.effect = effect;
+            ui.app.screen.unix = 1_797_349_260;
+            ui.app.addons.entry("pets").manifest = Some(wire::Manifest {
+                home: true,
+                ..Default::default()
+            });
+            ui.app.navigation.page = Page::AddonHome(0);
+            let mut now = Duration::from_secs(1);
+            ui.app.tick_ui(now);
+            ui.app.addon_frame("pets", wire::View::Home, page(None, 60));
+            assert!(ui.app.navigation.motion.transition().is_none());
+            ui.render(&mut pixels).unwrap();
+            for (name, gray, returns) in [
+                (Some("Day"), 130, false),
+                (Some("Games"), 230, false),
+                (Some("Day"), 130, true),
+                (None, 60, true),
+            ] {
+                let previous = pixels.clone();
+                ui.app
+                    .addon_frame("pets", wire::View::Home, page(name, gray));
+                ui.render(&mut pixels).unwrap();
+                assert!(pixels == previous);
+                let (_, start, back) = ui.app.navigation.motion.transition().unwrap();
+                assert_eq!(back, returns);
+                ui.app.tick_ui(start + Duration::from_millis(55));
+                ui.app
+                    .addon_frame("pets", wire::View::Home, page(name, gray));
+                assert_eq!(ui.app.navigation.motion.transition().unwrap().1, start);
+                ui.render(&mut pixels).unwrap();
+                assert!(pixels[..top] == previous[..top]);
+                let mid = pixels.clone();
+                now += Duration::from_secs(1);
+                ui.app.tick_ui(now);
+                ui.render(&mut pixels).unwrap();
+                assert!(previous != mid && pixels != mid && pixels != previous);
+            }
+        }
+    }
+
+    #[test]
+    fn settings_back_and_background_replies_do_not_conflict() {
+        use std::time::Duration;
+        let mut app = App::co2();
+        app.addons.choose("one");
+        app.navigation.page = Page::Addon(0);
+        let view = wire::View::Screen(0);
+        app.tick_ui(Duration::from_secs(1));
+        for id in ["one", "two"] {
+            app.addon_frame(id, view, page(None, 1));
+        }
+        app.addon_frame("two", view, page(Some("Hidden"), 2));
+        assert!(app.navigation.motion.transition().is_none());
+        let shown = app.addons.open().draws.clone();
+        app.addons.open_mut().tapped = true;
+        app.addon_frame(
+            "one",
+            view,
+            wire::Frame {
+                draws: vec![],
+                repaint_ms: 0,
+            },
+        );
+        assert_eq!(app.addons.open().draws, shown);
+        app.addon_frame("one", view, page(Some("Network"), 2));
+        assert_eq!(app.navigation.motion.fixed_top, 0);
+        assert!(app.navigation.motion.transition().is_some_and(|t| !t.2));
+        app.tick_ui(Duration::from_millis(1080));
+        app.addon_frame("one", view, page(None, 1));
+        assert!(app.navigation.motion.transition().is_some_and(|t| t.2));
+    }
+
     #[test]
     fn a_frame_computes_each_shader_once_and_only_so_many() {
         let mut addon = Addon::default();

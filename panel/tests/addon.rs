@@ -35,6 +35,9 @@ impl Panel {
             self.host.pump(&mut self.ui.app);
             std::thread::sleep(Duration::from_millis(5));
         }
+        // The guest may have replied with a new page after the last input.
+        self.clock += 600;
+        self.ui.app.tick_ui(Duration::from_millis(self.clock));
         self.ui.render(&mut self.pixels).unwrap();
         assert_eq!(self.ui.app.addons.open().error, None);
         save(name, &self.pixels);

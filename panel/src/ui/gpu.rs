@@ -9,6 +9,7 @@ pub struct Turn {
     pub back: bool,
     pub rise: Option<bool>,
     pub effect: screen::Effect,
+    pub fixed_top: usize,
 }
 
 pub struct Frame<'a> {
@@ -89,6 +90,7 @@ impl Egui {
                 back,
                 rise: app.navigation.motion.transition_rise(),
                 effect: app.screen.prefs.effect,
+                fixed_top: app.navigation.motion.fixed_top,
             });
         // Textures of a pass that was drawn on the CPU come first.
         let mut missed = std::mem::take(&mut self.missed_textures);

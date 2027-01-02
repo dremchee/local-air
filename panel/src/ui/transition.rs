@@ -31,6 +31,23 @@ struct Key {
     save_error: bool,
 }
 
+impl Frame {
+    fn slide(&self, app: &App, pixels: &mut [Pixel], t: f32, back: bool) {
+        let motion = &app.navigation.motion;
+        let first = motion.fixed_top * SIDE;
+        pixels[..first].copy_from_slice(&self.next[..first]);
+        slide(
+            app.screen.prefs.effect,
+            &mut pixels[first..],
+            &self.next[first..],
+            &self.pixels[first..],
+            t,
+            back,
+            motion.transition_rise(),
+        );
+    }
+}
+
 impl Egui {
     // Paint after composing the pages. Keep the covered strip for the next
     // slide so the old frame never carries a second copy of the button.
@@ -86,15 +103,7 @@ impl Egui {
         {
             return false;
         }
-        slide(
-            app.screen.prefs.effect,
-            pixels,
-            &self.transition.next,
-            &self.transition.pixels,
-            t,
-            back,
-            app.navigation.motion.transition_rise(),
-        );
+        self.transition.slide(app, pixels, t, back);
         true
     }
 
@@ -129,15 +138,7 @@ impl Egui {
         let Some((t, _, back)) = app.navigation.motion.transition() else {
             return;
         };
-        slide(
-            app.screen.prefs.effect,
-            pixels,
-            &self.transition.next,
-            &self.transition.pixels,
-            t,
-            back,
-            app.navigation.motion.transition_rise(),
-        );
+        self.transition.slide(app, pixels, t, back);
     }
 }
 

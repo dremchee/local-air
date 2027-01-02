@@ -165,6 +165,8 @@ The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=
 
 The add-on library keeps separate histories for Home and Settings. On inner pages both views use the same `Draw::Page` and `Touch::Back` messages. The panel checks the visible home add-on at touch-down. A right swipe goes back one level and paging resumes at the root. Run `cargo test --locked --offline -p air-addon -p air-display --lib home_` to check route isolation, swipe direction and ownership with multiple add-ons.
 
+An inner page starts the panel's 220 ms transition when its first frame arrives. The panel uses the selected page effect and keeps the top status line still on Home. Protocols 1 and 2 identify inner pages by title. Use distinct titles along a path so that the panel can tell a new page from a redraw and recognize returns from custom Back buttons. The first frame after a view switch, neighboring home pages and the keyboard do not start a second transition. Run `cargo test --locked --offline -p air-display --lib ui::addon` to check the three effects, the status line and reply handling.
+
 The [home input example](crates/addon/examples/home_input.rs) opens the system keyboard after a tap. The panel test checks that Back discards the edit and that submitting returns to the same add-on even when another home page disappears. Run it with the screen, settings and screensaver tests.
 
 ```sh

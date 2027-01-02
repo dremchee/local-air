@@ -115,10 +115,19 @@ impl Live {
             Effect::Cover => {
                 self.clear(air_display::ui::PANEL_BACKGROUND, tint);
                 let pad = 0.05 * o;
-                self.blit(left, pad, pad, S - 2. * pad, tint);
+                // Scale around the center of the moving body.
+                let y = pad * (1. + turn.fixed_top as f32 / S);
+                self.blit(left, pad, y, S - 2. * pad, tint);
             }
         }
         self.blit(right, S - o, 0., S, 1.);
+        if turn.fixed_top > 0 {
+            let height = turn.fixed_top as i32;
+            gl.enable(SCISSOR, true);
+            gl.scissor(0, N - height, N, height);
+            self.blit(self.current, 0., 0., S, 1.);
+            gl.enable(SCISSOR, false);
+        }
     }
 
     fn draw(&mut self, background: Pixel, scale: f32, jobs: &[ClippedPrimitive]) -> Result<()> {

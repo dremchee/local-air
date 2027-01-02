@@ -154,8 +154,7 @@ impl Run {
                 }
                 self.due = (frame.repaint_ms != wire::NEVER)
                     .then(|| now + Duration::from_millis(frame.repaint_ms.into()));
-                app.addons.entry(id).receive(frame);
-                app.open_addon_keyboard(id, self.view);
+                app.addon_frame(id, self.view, frame);
                 changed = true;
             }
             Ok(Err(e)) if e.kind() == io::ErrorKind::UnexpectedEof => return Err("stopped".into()),
@@ -197,6 +196,7 @@ impl Run {
         let metrics = metrics.map_err(|e| e.to_string())?;
         let lifted = |t: &wire::Touch| matches!(t, wire::Touch::Up(..));
         addon.tapped = addon.touches.iter().any(lifted);
+        addon.sent_back = addon.touches.contains(&wire::Touch::Back);
         let mut bytes = Vec::new();
         Input {
             text,
